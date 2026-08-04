@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[codz]
+*.so
+.venv/
+build/
+dist/
+*.egg-info/
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Local environment and runtime data
+.env
+.env.*
+!.env.example
+data/
+*.log
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Node (frontend arrives in P6)
+node_modules/

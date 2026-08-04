@@ -1,0 +1,47 @@
+# SIMQX Provenance Ledger
+
+Per-subsystem record of origin, required by `ENGINEERING.md` §1 and the P0
+foundation design §3.3. Every commit that adds or moves a subsystem updates this
+file in the same commit.
+
+**Origin values:**
+
+- **Authored fresh** — written for SIMQX against behavioural requirements only.
+  The requirement source is `docs/requirements/`, which contains no code, schema,
+  API paths or configuration key names from any inherited codebase.
+- **Refactored (owner)** — derived from source the project owner authored in SIM,
+  which is the owner's own copyright, carried in and refactored onto this
+  architecture. Source files are named.
+
+No subsystem may be derived from Open WebUI, in any licence era. The CI
+provenance scan enforces this independently of this ledger.
+
+| Subsystem                        | Origin           | Source / requirement basis                    |
+| -------------------------------- | ---------------- | --------------------------------------------- |
+| `simqx/core` (app, env, errors, logging) | Authored fresh | `docs/requirements/p1-identity.md` §6 |
+| `simqx/platform/identity`        | Authored fresh   | `docs/requirements/p1-identity.md` §1–5        |
+| `simqx/platform/audit`           | Authored fresh   | `docs/requirements/p1-identity.md` §7          |
+| `migrations`                     | Authored fresh   | P1 spec data model                             |
+| CI gates (`scripts/`)            | Authored fresh   | P1 spec §CI, P8 spec D7                        |
+
+## Planned entries
+
+Recorded ahead of implementation so the boundary is decided before code is
+written, not after. Sub-projects P2–P8 fill these in as they land.
+
+| Subsystem                            | Planned origin   | Notes                                                                                       |
+| ------------------------------------ | ---------------- | ------------------------------------------------------------------------------------------- |
+| `platform/storage`, `realtime`, `tasks`, `events`, `observability` | Authored fresh | Inherited equivalents are Open WebUI-derived                                    |
+| `platform/privacy` (POPIA redaction) | Refactored (owner) | SIM `backend/sim/utils/redact.py`, `routers/redaction.py` and their test suites — behaviour-preserving, incl. the SA gazetteer and stream-restore semantics |
+| `platform/graph` (projector, queries) | Authored fresh (projector) / Refactored (owner) (query contracts) | SIM `backend/sim/graph/*` supplies the query shapes; the outbox projector is new machinery |
+| `platform/inference`, `dispatch`, `hooks`, `tools`, `images` | Authored fresh | Replaces Open WebUI-derived provider routers, middleware and the `exec()` plugin loader |
+| `domains/conversation`, `knowledge`  | Authored fresh   | Inherited equivalents are Open WebUI-derived                                                |
+| `domains/meetings` (+ audio, speakers) | Refactored (owner) | SIM `routers/meetings.py`, `models/meetings.py`, `models/speaker_*.py`, `utils/{livekit,diarization,moss_*,meeting_merge,speaker_*,consent_notice}.py`, `services/{diarization,moss}` |
+| `simate-worker`                      | Refactored (owner) | SIM `simate-agent/*`, `routers/simate.py`, `utils/simate_*.py`                             |
+| `domains/sales` (+ connectors)       | Refactored (owner) | SIM `backend/sim/graph/*`, `sales_ingestion/*`, `sales_sync/*`, `sales_reports/*`, `routers/sales_*.py`, `routers/{xero,erpnext}.py`, `utils/{credential_encryption,erpnext_client}.py` |
+| `domains/calendar`                   | Refactored (owner) | SIM `routers/calendar.py`, `models/calendar.py`, `utils/calendar.py`                        |
+| `domains/notes`                      | Refactored (owner) | SIM `routers/notes.py`, `models/notes.py` — realtime CRDT moves to `platform/realtime`      |
+| `domains/insight` (analytics, evaluations, analyze) | Refactored (owner) | SIM `routers/{evaluations,analytics,analyze}.py`, `models/evaluations.py`      |
+| `domains/automations`                | Refactored (owner) | SIM `routers/automations.py`, `models/automations.py`, `utils/automations.py`                |
+| Frontend (`web/`)                    | Authored fresh   | `docs/requirements/p6-frontend.md`; framework retained deliberately, no component carried    |
+| Deployment (images, compose, scripts) | Authored fresh  | Rules from SIM's deployment-profile-separation and Python-3.14 migration designs (owner-authored) |

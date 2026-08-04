@@ -1,0 +1,72 @@
+# SIMQX
+
+An independent, proprietary enterprise AI platform. Private repository.
+
+SIMQX is not a fork. It shares no code with Open WebUI and no history with SIM,
+which continues to run unchanged and is not a migration source. Read
+[`ENGINEERING.md`](ENGINEERING.md) before your first commit — its rules are
+enforced in CI, not by convention.
+
+## Status
+
+Sub-project **P1 — Core runtime & identity** (the walking skeleton). See
+[`docs/plans/`](docs/plans/) for the programme plan and
+[`docs/specs/`](docs/specs/) for the design of each sub-project.
+
+## Architecture in one paragraph
+
+Litestar + msgspec served by Granian; async SQLAlchemy 2.0 with Alembic over
+PostgreSQL (with pgvector) as the single source of truth, strictly normalised —
+messages are rows, foreign keys are real; Redis for shared state; Taskiq workers
+for background work with a separate ml-worker owning every CPU- and GPU-bound
+workload; a transactional outbox projecting a Neo4j read model for graph
+queries; MCP servers and out-of-process SIMQX Hooks for all extensibility; a
+SvelteKit 5 frontend. Web nodes are stateless.
+
+## Requirements
+
+- Python 3.14 (3.14t also, to run the free-threading suite)
+- PostgreSQL 17+ with pgvector
+- Redis 7+
+- `uv` 0.11.7 or newer
+
+## Development
+
+```bash
+uv sync                                  # create the environment
+uv run pytest                            # test suite
+uv run pytest -m 'not postgres'          # skip tests needing a live database
+uv run ruff format . && uv run ruff check .
+uv run granian --interface asgi simqx.core.app:app --reload   # dev server
+```
+
+Free-threading parity, which CI also runs:
+
+```bash
+uv run --python 3.14t pytest
+```
+
+## Layout
+
+```
+simqx/
+  core/       app factory, environment, config registry, DI, logging, errors,
+              security primitives (hashing, tokens, crypto)
+  platform/   identity · audit — and, as later sub-projects land: storage,
+              events + outbox, realtime, tasks, graph, privacy, inference,
+              extensions (MCP + Hooks), observability
+  api/        router assembly only; this stays small on purpose
+migrations/   Alembic; exactly one head, applied under an advisory lock
+docs/
+  specs/        approved designs, P0 through P8
+  plans/        implementation plans
+  requirements/ behavioural requirements extracted from SIM — the clean-room
+                input for every fresh-authored subsystem
+  verification/ per-sub-project exit evidence
+tests/        mirrors the package
+```
+
+## Licence
+
+Proprietary — see [`LICENSE`](LICENSE). Third-party attributions are in
+[`NOTICE`](NOTICE), regenerated from resolved dependency metadata on every build.

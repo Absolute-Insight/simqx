@@ -1,0 +1,122 @@
+[project]
+name = 'simqx'
+version = '0.1.0.dev0'
+description = 'SIMQX — enterprise AI platform'
+requires-python = '>=3.14'
+license = { file = 'LICENSE' }
+authors = [{ name = 'Omniem' }]
+classifiers = ['Private :: Do Not Upload']
+
+dependencies = [
+    'litestar[standard]>=2.19',
+    'msgspec>=0.20',
+    'sqlalchemy[asyncio]>=2.0.44',
+    'alembic>=1.18',
+    'advanced-alchemy>=1.9',
+    'granian>=2.7',
+    'httpx>=0.28',
+    'argon2-cffi>=25.1',
+    'psycopg[binary,pool]>=3.3',
+    'redis>=7.1',
+    'structlog>=25.5',
+    'pyjwt>=2.11',
+    'cryptography>=46.0',
+]
+
+[dependency-groups]
+dev = [
+    'pytest>=9.0',
+    'pytest-asyncio>=1.3',
+    'ruff>=0.15',
+    'fakeredis>=2.32',
+    'testcontainers[postgres]>=4.15',
+    'coverage>=7.12',
+]
+
+[build-system]
+requires = ['hatchling']
+build-backend = 'hatchling.build'
+
+[tool.hatch.build.targets.wheel]
+packages = ['simqx']
+
+# ---------------------------------------------------------------------------
+# Formatting and linting. One tool (ruff) owns both; CI runs
+# `ruff format --check` and `ruff check` with this full configuration, not a
+# reduced subset — a rule that is not enforced is not a rule.
+# ---------------------------------------------------------------------------
+[tool.ruff]
+line-length = 120
+target-version = 'py314'
+extend-exclude = ['migrations/versions']
+
+[tool.ruff.format]
+quote-style = 'single'
+indent-style = 'space'
+
+[tool.ruff.lint]
+select = [
+    'F',     # pyflakes
+    'E',     # pycodestyle errors
+    'W',     # pycodestyle warnings
+    'I',     # isort
+    'N',     # pep8-naming
+    'UP',    # pyupgrade
+    'B',     # flake8-bugbear
+    'A',     # flake8-builtins
+    'C4',    # flake8-comprehensions
+    'DTZ',   # flake8-datetimez — naive datetimes are a bug class here
+    'ICN',   # flake8-import-conventions
+    'LOG',   # flake8-logging
+    'G',     # flake8-logging-format
+    'PIE',
+    'PT',    # flake8-pytest-style
+    'RET',
+    'SIM',
+    'TID',   # flake8-tidy-imports — enforces the domain-boundary bans below
+    'ARG',
+    'PTH',
+    'ASYNC', # flake8-async — blocking calls in async scope
+    'S',     # flake8-bandit
+    'RUF',
+]
+ignore = [
+    'S101',   # assert: the test suite is built on it
+    'RUF012', # ClassVar annotations on mutable class attrs: noisy with SQLAlchemy
+]
+
+[tool.ruff.lint.per-file-ignores]
+'tests/**' = ['ARG001', 'ARG002', 'S105', 'S106', 'PLR2004']
+
+[tool.ruff.lint.flake8-import-conventions]
+banned-from = ['datetime', 'ast']
+
+[tool.ruff.lint.flake8-import-conventions.aliases]
+datetime = 'dt'
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = 'parents'
+
+[tool.ruff.lint.isort]
+known-first-party = ['simqx']
+
+# ---------------------------------------------------------------------------
+# Tests
+# ---------------------------------------------------------------------------
+[tool.pytest.ini_options]
+minversion = '9.0'
+testpaths = ['tests']
+asyncio_mode = 'auto'
+asyncio_default_fixture_loop_scope = 'function'
+addopts = '-q --strict-markers --strict-config'
+markers = [
+    'postgres: requires a real PostgreSQL instance (testcontainers)',
+    'gate: exercises a CI gate against a planted violation',
+]
+
+[tool.coverage.run]
+source = ['simqx']
+branch = true
+
+[tool.uv]
+required-version = '>=0.11.7'

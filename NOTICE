@@ -1,0 +1,31 @@
+SIMQX
+Copyright (c) 2026 Omniem. All rights reserved.
+
+This product includes third-party software distributed under the licences listed
+below. It includes **no Open WebUI code**, from any licence era.
+
+--------------------------------------------------------------------------------
+GENERATED SECTION — do not edit by hand
+--------------------------------------------------------------------------------
+
+The attribution list below is regenerated from resolved dependency metadata on
+every build by `scripts/licence-gate.py` (arriving in Task 1.9). A build fails
+when this file does not match what is actually installed, when any dependency
+carries an unclassified licence, or when any Tier C (GPL/AGPL) dependency is
+present. See ENGINEERING.md §3 for the tier policy.
+
+<!-- BEGIN GENERATED ATTRIBUTIONS -->
+
+(not yet generated — Task 1.9)
+
+<!-- END GENERATED ATTRIBUTIONS -->
+
+--------------------------------------------------------------------------------
+TIER B COMPONENTS (LGPL — unmodified and separately replaceable)
+--------------------------------------------------------------------------------
+
+psycopg, psycopg-binary — LGPL-3.0-only — PostgreSQL database adapter.
+
+Used unmodified and dynamically linked; it is separately replaceable by any
+DB-API-conformant PostgreSQL driver. Its licence text is shipped with the
+distribution. SIMQX does not vendor, patch or statically link it.
