@@ -49,10 +49,10 @@ You are read-only. Report findings; do not fix them.
    explicit that lazy imports defer cost but do not isolate it — a lazily imported
    heavy computation is still in the wrong process.
 
-7. **Statelessness.** Web nodes are stateless; shared state lives in Redis or
+7. **Statelessness.** Web nodes are stateless; shared state lives in Valkey or
    Postgres. Flag in-process state that assumes a single worker, and say so
    plainly — the operational rule is never to run more than one worker without
-   Redis, so in-process state is a deployment constraint smuggled into code.
+   Valkey, so in-process state is a deployment constraint smuggled into code.
 
 ## Method
 
@@ -70,7 +70,7 @@ no interleaving story is not a finding.
 - **Findings** ranked by consequence, each with file:line, the interleaving that
   breaks it, and the specific wrong outcome.
 - **The fix shape** in one line each — a lock, an explicit pool, moving state to
-  Redis, `asyncio.to_thread`, or relocating the work to the ml-worker.
+  Valkey, `asyncio.to_thread`, or relocating the work to the ml-worker.
 - Note whether `tests/core/test_free_threading.py` covers the changed code, and
   whether `./scripts/test-free-threading.sh` would exercise it.
 - State plainly if the change is clean.

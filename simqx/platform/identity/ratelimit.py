@@ -24,7 +24,7 @@ EXEMPT_ADDRESSES: Final = frozenset({'127.0.0.1', '::1', 'testclient'})
 
 
 class AttemptCounter(Protocol):
-    """Where attempts are counted. P2 supplies a Redis-backed implementation."""
+    """Where attempts are counted. P2 supplies a Valkey-backed implementation."""
 
     def record(self, bucket: str, at: dt.datetime, window: dt.timedelta) -> int:
         """Record an attempt and return how many fall inside the window."""
@@ -38,7 +38,7 @@ class InMemoryAttemptCounter:
 
     Correct for a single worker and a reasonable degradation for several: each worker
     enforces its own share of the budget, so the effective limit is looser than
-    configured but never absent. P2's Redis counter makes it exact.
+    configured but never absent. P2's Valkey counter makes it exact.
     """
 
     def __init__(self) -> None:

@@ -77,8 +77,10 @@ build — dead weight in the image is a supply-chain and size cost with no upsid
   no reliance on GIL atomicity for correctness, thread-safe caches, explicit
   thread pools. CI runs the suite on 3.14t alongside 3.14. This costs nothing now
   and cannot be retrofitted cheaply.
-- **Web nodes are stateless.** All shared state lives in Redis or Postgres. Never
-  run more than one worker without Redis.
+- **Web nodes are stateless.** All shared state lives in Valkey or Postgres. Never
+  run more than one worker without Valkey. Valkey rather than Redis: it is BSD-3
+  under the Linux Foundation, where current Redis is AGPL — a tier §3 prohibits
+  in-process, and one this project has no reason to argue about at the edge of.
 
 ## 5. Schema discipline
 

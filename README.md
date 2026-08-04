@@ -23,7 +23,7 @@ into a per-task plan.
 
 Litestar + msgspec served by Granian; async SQLAlchemy 2.0 with Alembic over
 PostgreSQL (with pgvector) as the single source of truth, strictly normalised —
-messages are rows, foreign keys are real; Redis for shared state; Taskiq workers
+messages are rows, foreign keys are real; Valkey for shared state; Taskiq workers
 for background work with a separate ml-worker owning every CPU- and GPU-bound
 workload; a transactional outbox projecting a Neo4j read model for graph
 queries; MCP servers and out-of-process SIMQX Hooks for all extensibility; a
@@ -33,7 +33,7 @@ SvelteKit 5 frontend. Web nodes are stateless.
 
 - Python 3.14 (3.14t also, to run the free-threading suite)
 - PostgreSQL 17+ with pgvector
-- Redis 7+
+- Valkey 8+ (Redis-compatible on the wire; `redis://` URLs are accepted)
 - `uv` 0.11.7 or newer
 
 ## Development

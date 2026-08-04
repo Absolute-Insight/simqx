@@ -50,7 +50,7 @@ Binding on every task; not repeated per task.
   webhook/event handlers (out-of-process only; the inherited system's in-process
   `exec()` plugin loader is replaced by P3's hooks).
 - **Free-threading (§4).** No module-global mutable state: the Socket.IO server,
-  the Taskiq broker, the Redis client and every cache live on `Container` as
+  the Taskiq broker, the Valkey client and every cache live on `Container` as
   `cached_property`, exactly as P1's services do. Caches take an explicit lock.
   No blocking call on the event loop — cloud SDKs, DNS resolution and password-
   grade CPU work go through `asyncio.to_thread` on an explicitly sized executor.
@@ -99,7 +99,7 @@ three things that do not exist yet. This expansion reorders to a dependency
 order and keeps a map so nothing is lost.
 
 ```
-2.1  Redis + shared HTTP        ─┬─→ 2.2 Taskiq tier (app, io-worker)
+2.1  Valkey + shared HTTP       ─┬─→ 2.2 Taskiq tier (app, io-worker)
                                  │        │
                                  │        ├─→ 2.3 Events (catalog, envelope, sinks, webhooks)
                                  │        │        └─→ 2.4 Outbox + relay
@@ -127,10 +127,10 @@ order and keeps a map so nothing is lost.
 | 2.8 Graph projector | 2.14                            |
 | 2.9 Observability | 2.15                              |
 | 2.10 Exit verification | 2.16                         |
-| _(new)_        | 2.1 — Redis client, shared HTTP client, endpoint-locality classifier |
+| _(new)_        | 2.1 — Valkey client, shared HTTP client, endpoint-locality classifier |
 
-Task 2.1 is new. P1 declared `SIMQX_REDIS_URL`, refuses `workers > 1` without it,
-and left `ConfigStore` an unwired `publish` callable — but no Redis client was
+Task 2.1 is new. P1 declared the shared-state URL, refuses `workers > 1` without
+it, and left `ConfigStore` an unwired `publish` callable — but no client was
 ever built, and P1's planned `core/security/fetch.py` was not built either, so
 there is no shared `httpx` client (P0 §4 asks for exactly one) and no
 endpoint-locality classifier. Four later tasks need all three. Building them
@@ -148,28 +148,39 @@ Approving this plan approves these. Each is reversible at the cost named.
 | E4 | **The endpoint-locality classifier lives in `simqx/core/security/netloc.py`,** not inside `platform/privacy`. | P5's SSRF policy is specified as reusing it, and a privacy-owned module would invert that dependency. Redaction's force-local locks are then a *caller* of a core primitive. | Move one module. |
 | E5 | **CRDT compaction runs off the request path** as a Taskiq task; the update log append and broadcast stay inline. | Squashing updates is CPU-bound merge work and §4 keeps that out of the web process. Appends are not. | Compaction latency becomes visible in the room; no interface change. |
 | E6 | **The usage pool ("models currently in use") is deferred to P3.** The session pool, heartbeat and reaper are built here. | It keys on model identifiers that do not exist until P3's registry. Building it now means inventing a key space twice. | P3 gains a small task. |
-| E7 | **No Redis leadership lease.** Spec D3 deletes it; the periodic loops the requirements describe as lock-guarded become ordinary scheduled tasks with skip-locked claims. The startup-scoped install lease is not built at all — extensions are out-of-process from P3, so no worker installs packages. | The queue makes single-runner work a claim, not an election. | Reintroducing a lease is a Task 2.9 addition. |
+| E7 | **No leadership lease.** Spec D3 deletes it; the periodic loops the requirements describe as lock-guarded become ordinary scheduled tasks with skip-locked claims. The startup-scoped install lease is not built at all — extensions are out-of-process from P3, so no worker installs packages. | The queue makes single-runner work a claim, not an election. | Reintroducing a lease is a Task 2.9 addition. |
 | E8 | **Redaction is three tasks, and the middle one is a `core` primitive.** Engine (2.11), egress enforcement (2.12), policy and reporting (2.13). | One task would be a ~1,500-line change to the one subsystem where behaviour drift is a legal problem, and its invariant suites must be green from the first commit rather than the last. | None; ordering only. |
 | E9 | **`Section.INTEGRATION` is added to the P1 config registry** for event/webhook keys; realtime and task knobs go under `Section.GENERAL`. | The enum has no home for integration settings, and inventing per-subsystem sections would multiply the admin surface. | One enum line. |
 | E10 | **User-count gauges read a cached count refreshed by a scheduled task,** not the database. | OTel observable callbacks run synchronously inside the SDK; a DB query there is a blocking call on whatever thread the SDK picked. | Accept staleness bounded by the refresh interval, which is the point. |
 | E11 | **The ml-worker ships in this repository** with its own entrypoint and dependency group, and the boundary becomes a seventh programme gate. | Spec D4 puts it in the same repo; a convention that the web package must not import the ml stack is worth nothing unless CI fails on it. | `/gates` and `CLAUDE.md` say seven, not six. |
+| E12 | **The shared-state store is Valkey, not Redis** — `valkey-py` as the client, `SIMQX_VALKEY_URL` as the setting, a `redis://` URL still accepted because the protocol is identical. | Redis left BSD in 2024 and current Redis is AGPL, the tier §3 prohibits in-process. A server reached over a socket is not linked code, so an AGPL server is *permissible* under P0 §3.5 — but shipping one inside a proprietary product's deployment profiles is an argument this project gains nothing from having, and Valkey is BSD-3 under the Linux Foundation with the same wire protocol. `valkey-py` is also pure Python, so it installs on 3.14t; a Rust-backed client would repeat the `psycopg-binary` problem that already shapes the dependency groups. | Substituting the client back is a one-module change, since everything above it speaks RESP either way. |
+
+> **E12 leaves approved documents behind.** The P0 foundation design (§5.5), the
+> P1 and P2 specs, and the programme plan all say "Redis", and they are approved
+> artifacts this plan does not rewrite. Read them as naming the RESP-compatible
+> store; the substitution is recorded here and in `ENGINEERING.md` §4. Third-party
+> package names that contain "redis" (`taskiq-redis`, `fakeredis`) stay as they
+> are — they are the names of the packages, and they speak the protocol Valkey
+> serves.
 
 ## Tasks
 
-### Task 2.1: Redis client, shared HTTP client, endpoint-locality classifier
+### Task 2.1: Valkey client, shared HTTP client, endpoint-locality classifier
 
 **Files:**
 
-- Create: `simqx/core/redis.py` (async client factory from `env.redis_url`, `None` when unconfigured; `ping()`; pub/sub subscriber that holds a strong reference to its listener task; `close()`), `simqx/core/http.py` (one shared `httpx.AsyncClient` with timeouts and `follow_redirects=False`, closed on shutdown), `simqx/core/security/netloc.py` (host extraction agreed across multiple parsers plus the prepared-request encoding, IP-literal unwrapping including IPv4-mapped/6to4/Teredo, resolve-all-addresses-non-global, refuse on any parse or resolution failure, ~60 s verdict cache under an explicit lock, resolution via `asyncio.to_thread`)
-- Modify: `simqx/core/container.py` (`redis`, `http` cached properties; wire `ConfigStore(publish=...)` to real cross-worker invalidation; close both in `stop()`), `simqx/platform/identity/services/oidc.py` (take the shared client instead of constructing its own)
-- Test: `tests/core/test_redis.py`, `tests/core/test_http.py`, `tests/core/security/test_netloc.py`
-- Dependency: re-add `redis` (MIT) — removed when nothing imported it, and imported here.
+- Create: `simqx/core/valkey.py` (async client factory from `env.valkey_url`, normalising a `redis://` scheme, `None` when unconfigured; `ping()`; pub/sub subscriber that holds a strong reference to its listener task; `close()`), `simqx/core/http.py` (one shared `httpx.AsyncClient` with timeouts and `follow_redirects=False`, closed on shutdown), `simqx/core/security/netloc.py` (host extraction agreed across multiple parsers plus the prepared-request encoding, IP-literal unwrapping including IPv4-mapped/6to4/Teredo, resolve-all-addresses-non-global, refuse on any parse or resolution failure, ~60 s verdict cache under an explicit lock, resolution via `asyncio.to_thread`)
+- Modify: `simqx/core/container.py` (`valkey`, `http` cached properties; wire `ConfigStore(publish=...)` to real cross-worker invalidation; close both in `stop()`), `simqx/platform/identity/services/oidc.py` (take the shared client instead of constructing its own)
+- Test: `tests/core/test_valkey.py`, `tests/core/test_http.py`, `tests/core/security/test_netloc.py`
+- Dependencies: `valkey` (valkey-py, MIT — pure Python, so unlike a Rust-backed
+  client it installs on 3.14t and cannot repeat the `psycopg-binary` problem); the
+  test groups move to `fakeredis[valkey]`, which fakes a Valkey server directly.
 
 **Interfaces:**
 
-- Produces: `create_redis(env) -> Redis | None`, `Subscriber.listen(channel, handler)`, `Container.redis`, `Container.http`, `classify_endpoint(url) -> Verdict` with `Verdict.is_local` and a refusal reason.
+- Produces: `create_valkey(env) -> Valkey | None`, `Subscriber.listen(channel, handler)`, `Container.valkey`, `Container.http`, `classify_endpoint(url) -> Verdict` with `Verdict.is_local` and a refusal reason.
 
-- [ ] Step 1 (TDD cycle): a config write on one store instance invalidates a second instance's snapshot through a real pub/sub channel (fakeredis), replacing P1's caller-supplied callable.
+- [ ] Step 1 (TDD cycle): a config write on one store instance invalidates a second instance's snapshot through a real pub/sub channel (the fake Valkey server), replacing P1's caller-supplied callable.
 - [ ] Step 2 (TDD cycle): the subscriber survives a garbage-collection pass (the requirements' "strong references held" defect) — assert the listener still delivers after `gc.collect()`.
 - [ ] Step 3 (TDD cycle): the classifier's parser-differential corpus — backslash authority, NUL truncation, percent-encoded dots, whitespace, hex and dotless literals, IPv4-mapped IPv6, single-label public delegation, private-network FQDN. Every disagreement and every failure refuses. Verdicts expire.
 - [ ] Step 4: no DNS on the event loop — a test asserts resolution is dispatched through `to_thread`. Commit.
@@ -178,7 +189,7 @@ Approving this plan approves these. Each is reversible at the cost named.
 
 **Files:**
 
-- Create: `simqx/platform/tasks/__init__.py`, `simqx/platform/tasks/broker.py` (Redis broker + result backend, in-memory broker for tests), `simqx/platform/tasks/declare.py` (per-domain typed task declaration convention; a task declares its name, payload struct and retry policy), `simqx/worker.py` (io-worker entrypoint; same image as web)
+- Create: `simqx/platform/tasks/__init__.py`, `simqx/platform/tasks/broker.py` (Valkey broker + result backend via the RESP-speaking `taskiq-redis`, in-memory broker for tests), `simqx/platform/tasks/declare.py` (per-domain typed task declaration convention; a task declares its name, payload struct and retry policy), `simqx/worker.py` (io-worker entrypoint; same image as web)
 - Modify: `simqx/core/container.py` (`broker` cached property; startup/shutdown), `README.md` (how to run an io-worker)
 - Test: `tests/platform/tasks/test_broker.py`, `test_declare.py`
 - Dependencies: `taskiq`, `taskiq-redis` (both MIT).
@@ -269,7 +280,7 @@ Approving this plan approves these. Each is reversible at the cost named.
 
 **Files:**
 
-- Create: `simqx/platform/realtime/{__init__,gateway,sessions,rooms,caller}.py` (Socket.IO ASGI mount; auth through P1's `TokenService` with the same revocation semantics; session pool holding a sanitized user snapshot plus last-seen; per-user and per-channel rooms; request/response caller with timeout and session-ownership check; Redis manager with local-recipient filtering and fingerprinted upsert-then-remove-stale registry writes)
+- Create: `simqx/platform/realtime/{__init__,gateway,sessions,rooms,caller}.py` (Socket.IO ASGI mount; auth through P1's `TokenService` with the same revocation semantics; session pool holding a sanitized user snapshot plus last-seen; per-user and per-channel rooms; request/response caller with timeout and session-ownership check; the RESP pub/sub manager with local-recipient filtering and fingerprinted upsert-then-remove-stale registry writes)
 - Modify: `simqx/core/app.py` (mount), `simqx/core/container.py` (`gateway`), `simqx/platform/identity/services/accounts.py` (invoke the force-disconnect callback P1 reserved, on role and state change and on deletion)
 - Test: `tests/platform/realtime/test_auth.py`, `test_sessions.py`, `test_rooms.py`, `test_caller.py`, `test_two_instance.py`
 - Dependency: `python-socketio` (MIT).
@@ -282,7 +293,7 @@ Approving this plan approves these. Each is reversible at the cost named.
 - [ ] Step 2 (TDD cycle): multi-tab delivery is free — two sessions for one account both receive a user-room emit.
 - [ ] Step 3 (TDD cycle): the caller refuses a session id that belongs to another user (session ids are client-supplied — this is an authorization check, not a lookup), and reports a gone tab distinctly from a timeout.
 - [ ] Step 4 (TDD cycle): heartbeat refreshes last-seen; the reaper evicts a silent session; a role change force-disconnects every socket of that account.
-- [ ] Step 5 (TDD cycle): two gateway instances over one Redis — an emit on A reaches a room member on B (spec verification 2); an instance with no local participant for the room drops the message without re-encoding; a registry update never leaves an empty window for a concurrent reader. Commit; `PROVENANCE.md` records `platform/realtime`.
+- [ ] Step 5 (TDD cycle): two gateway instances over one Valkey — an emit on A reaches a room member on B (spec verification 2); an instance with no local participant for the room drops the message without re-encoding; a registry update never leaves an empty window for a concurrent reader. Commit; `PROVENANCE.md` records `platform/realtime`.
 
 ### Task 2.8: CRDT collaboration service
 
@@ -316,7 +327,7 @@ Approving this plan approves these. Each is reversible at the cost named.
 
 - Produces: `TaskRegistry` (the P4 streaming tier depends on its stop semantics and shielded callbacks), `claim_due(now) -> list[Schedule]`, `issue_run_token(owner, purpose, ttl)`, `register_sweep(name, rrule, fn)`.
 
-- [ ] Step 1 (TDD cycle): stop-one cancels a task owned by **another** worker, via broker command; Redis bookkeeping is cleaned exactly once when both the requester and the owner's callback clean it (spec verification 3).
+- [ ] Step 1 (TDD cycle): stop-one cancels a task owned by **another** worker, via broker command; the shared bookkeeping is cleaned exactly once when both the requester and the owner's callback clean it (spec verification 3).
 - [ ] Step 2 (TDD cycle): a cancelled task still runs its shielded persistence callback — P4 stakes partial-response durability on this.
 - [ ] Step 3 (TDD cycle): owner-timezone RRULE — a schedule owned by an account in a non-server zone fires at the owner's local time across a DST boundary; a 5-minute rule lands on :00/:05 by epoch anchoring, not on creation time; a rule with no future occurrence is rejected at save with the preview empty.
 - [ ] Step 4 (TDD cycle): two io-workers claim one occurrence exactly once (skip-locked, no leadership machinery per E7).
@@ -428,7 +439,7 @@ parity is measurable. Run `clean-room-reviewer` on the result.
 **Files:**
 
 - Create: `simqx/core/observability/{__init__,attributes,metrics,tracing}.py` (attribute keys pinned in one module as the dashboard contract), `deploy/observability/compose.lgtm.yml` (provisional until P8 owns compose)
-- Modify: `simqx/api/health.py` (readiness: startup-complete flag AND database ping AND Redis ping when configured, causes in the 503 body; db-probe endpoint), `simqx/core/container.py` (startup-complete flag; cached user counts refreshed by a scheduled task per E10), `simqx/core/app.py` (metrics middleware)
+- Modify: `simqx/api/health.py` (readiness: startup-complete flag AND database ping AND Valkey ping when configured, causes in the 503 body; db-probe endpoint), `simqx/core/container.py` (startup-complete flag; cached user counts refreshed by a scheduled task per E10), `simqx/core/app.py` (metrics middleware)
 - Test: `tests/core/observability/test_metrics.py`, `test_attributes.py`, `tests/api/test_health_endpoints.py`
 - Dependencies: extra `otel` → `opentelemetry-sdk`, `opentelemetry-exporter-otlp` and the instrumentation packages actually imported (Apache-2.0).
 
@@ -436,7 +447,7 @@ parity is measurable. Run `clean-room-reviewer` on the result.
 
 - Produces: `GET /health/live` (unchanged), `/health/ready`, `/health/db`; `ATTR` constants; HTTP counter and tuned duration histogram; user gauges.
 
-- [ ] Step 1 (TDD cycle): readiness flips 503↔200 as the database and Redis are dropped and restored, with the cause named in the body (spec verification 6); liveness never consults a dependency.
+- [ ] Step 1 (TDD cycle): readiness flips 503↔200 as the database and Valkey are dropped and restored, with the cause named in the body (spec verification 6); liveness never consults a dependency.
 - [ ] Step 2 (TDD cycle): **probe-session isolation** — the DB ping uses a fresh pooled connection, never a request-scoped session. Fail one probe and assert later probes recover; this is a real incident class and the test is the whole reason the endpoint is separate.
 - [ ] Step 3 (TDD cycle): OTel is opt-in, traces and metrics independently toggleable, and absent configuration costs nothing; the pinned attribute keys are asserted by name so a library rename cannot silently break dashboards.
 - [ ] Step 4 (TDD cycle): the gauge callbacks do no I/O — they read the cached counts (E10), asserted by failing the database and observing that scraping still succeeds. Commit; `PROVENANCE.md` records `core/observability`.
@@ -458,7 +469,7 @@ Recorded so the omissions are visible rather than accidental.
   is why Task 2.9's acceptance uses audit pruning and the session reaper as its
   customers instead.
 - **The usage pool** — deferred to P3 with its model registry (E6).
-- **The Redis leadership lease and the dependency-install lease** — deleted by
+- **The leadership lease and the dependency-install lease** — deleted by
   spec D3 and made unnecessary by out-of-process extensions (E7).
 - **Graph query bodies** — P2 defines and tests the contracts, caps and access
   rule; P7 Task 7.4 fills the scorecard, trend and explorer implementations

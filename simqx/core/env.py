@@ -6,7 +6,7 @@ database-backed configuration registry instead, so there is no second, invisible
 source of truth and no restart required to change product behaviour.
 
 Validation is deliberately loud. A refused boot is a five-minute problem; a
-worker fleet silently diverging because Redis was never configured is a
+worker fleet silently diverging because Valkey was never configured is a
 fortnight of ghost bug reports.
 """
 
@@ -32,14 +32,14 @@ class Env(msgspec.Struct, frozen=True, kw_only=True):
 
     database_url: str
     secret_key: str = msgspec.field(name='secret_key')
-    redis_url: str | None = None
+    valkey_url: str | None = None
     workers: int = 1
     debug: bool = False
     public_url: str | None = None
 
     def __repr__(self) -> str:
         return (
-            f'Env(database_url={self.database_url!r}, redis_url={self.redis_url!r}, '
+            f'Env(database_url={self.database_url!r}, valkey_url={self.valkey_url!r}, '
             f'workers={self.workers!r}, debug={self.debug!r}, public_url={self.public_url!r}, '
             'secret_key=<redacted>)'
         )
@@ -82,23 +82,27 @@ def load_env(source: Mapping[str, str] | None = None) -> Env:
     if len(secret_key) < MIN_SECRET_LENGTH:
         raise ValidationFailedError(f'{ENV_PREFIX}SECRET_KEY must be at least {MIN_SECRET_LENGTH} characters.')
 
-    redis_url = source.get(f'{ENV_PREFIX}REDIS_URL', '').strip() or None
+    # Valkey rather than Redis: BSD-3 under the Linux Foundation, where Redis is
+    # now AGPL and ENGINEERING.md §3 prohibits that tier in-process. The protocol
+    # is the same, so a `redis://` URL is accepted here and normalised by the
+    # client — the setting is named for the server SIMQX supports and tests.
+    valkey_url = source.get(f'{ENV_PREFIX}VALKEY_URL', '').strip() or None
     workers = _int(source, 'WORKERS', 1)
     if workers < 1:
         raise ValidationFailedError(f'{ENV_PREFIX}WORKERS must be at least 1.')
-    if workers > 1 and redis_url is None:
+    if workers > 1 and valkey_url is None:
         # ENGINEERING.md §4. Revocations, config invalidation and scheduled work
-        # all coordinate through Redis; several workers without it diverge
+        # all coordinate through Valkey; several workers without it diverge
         # silently, which is strictly worse than refusing to start.
         raise ValidationFailedError(
-            f'{ENV_PREFIX}REDIS_URL is required when {ENV_PREFIX}WORKERS is greater than 1: '
+            f'{ENV_PREFIX}VALKEY_URL is required when {ENV_PREFIX}WORKERS is greater than 1: '
             'shared state has nowhere to live.'
         )
 
     return Env(
         database_url=database_url,
         secret_key=secret_key,
-        redis_url=redis_url,
+        valkey_url=valkey_url,
         workers=workers,
         debug=_bool(source, 'DEBUG', default=False),
         public_url=source.get(f'{ENV_PREFIX}PUBLIC_URL', '').strip() or None,

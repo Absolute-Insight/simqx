@@ -12,7 +12,7 @@ Containers are deep-copied on read, so a caller that mutates a returned list can
 poison every later reader in the process.
 
 A committed write invalidates the local snapshot and publishes an invalidation to
-peers. A Redis failure must never fail the write: a peer serving stale
+peers. A Valkey failure must never fail the write: a peer serving stale
 configuration until its next write is strictly better than refusing an
 administrator's save.
 """
@@ -172,14 +172,14 @@ async def test_a_peer_is_invalidated_through_the_channel(
 
 
 async def test_a_failing_publisher_does_not_fail_the_write(store_factory: Callable[..., ConfigStore]) -> None:
-    """Redis down must degrade, not refuse.
+    """Valkey down must degrade, not refuse.
 
     A peer serving stale configuration until its next write is far better than an
     administrator's save being rejected because a cache could not be notified.
     """
 
     def explode(_: str) -> None:
-        raise ConnectionError('redis is down')
+        raise ConnectionError('valkey is down')
 
     store = store_factory(publish=explode)
 

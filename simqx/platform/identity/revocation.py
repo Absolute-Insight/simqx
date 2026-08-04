@@ -2,7 +2,7 @@
 
 The durable answer lives in PostgreSQL. The inherited system kept revocations in
 Redis alone and degraded silently when Redis was absent, which meant signing out
-left the token valid until it expired and nothing anywhere said so. Redis is welcome
+left the token valid until it expired and nothing anywhere said so. Valkey is welcome
 as a cache in front of this, because the check runs on every authenticated request —
 but it is a cache, and losing it costs latency rather than correctness.
 
@@ -46,7 +46,7 @@ class RevocationStore:
         clock: Callable[[], dt.datetime] | None = None,
     ) -> None:
         self._sessions = session_factory
-        # A plain dict is the process-local cache; P2 replaces it with Redis so the
+        # A plain dict is the process-local cache; P2 replaces it with Valkey so the
         # answer is shared. Injected rather than global, per ENGINEERING.md §4.
         self._cache = cache if cache is not None else {}
         self._now = clock or (lambda: dt.datetime.now(dt.UTC))

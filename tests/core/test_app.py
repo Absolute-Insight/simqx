@@ -8,7 +8,7 @@ from simqx.core.errors import NotFoundError
 
 
 def test_liveness_answers_without_touching_any_dependency() -> None:
-    """Liveness must never consult the database or Redis.
+    """Liveness must never consult the database or Valkey.
 
     A liveness probe that fails when a dependency is down turns a degraded
     deployment into a restart loop.

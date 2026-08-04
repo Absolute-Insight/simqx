@@ -5,7 +5,7 @@ because a liveness probe that fails when a dependency is down converts a degrade
 deployment into a restart loop.
 
 Readiness (P2) will additionally require startup to have completed and the
-database and Redis to answer. It must use its own connection rather than a
+database and Valkey to answer. It must use its own connection rather than a
 request-scoped session: a session opened on a probe path and never cleaned up
 poisons every later probe, which is a real incident class rather than a
 hypothetical one.

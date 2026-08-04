@@ -82,7 +82,7 @@ def test_the_application_imports_without_settings() -> None:
     """Importing must never require a configured environment.
 
     CI generates the OpenAPI schema and runs the free-threading probe with no
-    database and no Redis; if import demanded settings, both would need a
+    database and no Valkey; if import demanded settings, both would need a
     deployment to exist first.
     """
     result = subprocess.run(

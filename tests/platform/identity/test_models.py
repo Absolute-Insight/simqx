@@ -297,9 +297,9 @@ async def test_subadmin_sections_are_unique_per_account_and_cascade(session: Asy
 
 
 async def test_session_revocation_is_keyed_by_token_id(session: AsyncSession, migrated: str) -> None:
-    """Revocation lives in Postgres, not only in Redis.
+    """Revocation lives in Postgres, not only in Valkey.
 
-    The inherited system kept it in Redis alone and degraded silently without it,
+    The inherited system kept it in its cache alone and degraded silently without it,
     which means a signed-out token stayed valid until expiry and nothing said so.
     """
     account = _account('someone@example.com')

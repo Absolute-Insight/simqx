@@ -105,7 +105,7 @@ class OidcService:
         self._discovery: Discovery | None = None
         self._jwks: PyJWKClient | None = None
         # Issued states, so a callback can be matched to a request we made and each state
-        # can be spent exactly once. P2 moves this into Redis so it survives a restart and
+        # can be spent exactly once. P2 moves this into Valkey so it survives a restart and
         # is shared across workers; the single-use property is the same either way.
         self._pending: dict[str, dt.datetime] = {}
 

@@ -323,9 +323,9 @@ class AccessGrant(UuidPrimaryKeyMixin, TimestampMixin, Base):
 class SessionRevocation(UuidPrimaryKeyMixin, TimestampMixin, Base):
     """A token invalidated before its expiry.
 
-    In PostgreSQL rather than only in Redis. The inherited system kept revocations in
-    Redis alone and degraded silently when it was absent, so signing out left the
-    token valid until expiry and nothing reported it. Redis remains the read-through
+    In PostgreSQL rather than only in Valkey. The inherited system kept revocations in
+    its cache alone and degraded silently when it was absent, so signing out left the
+    token valid until expiry and nothing reported it. Valkey remains the read-through
     cache; the durable answer lives here.
     """
 
