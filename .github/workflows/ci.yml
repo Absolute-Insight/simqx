@@ -1,0 +1,137 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: '0.11.29'
+
+jobs:
+  lint:
+    name: Format and lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync
+      # The full ruleset, not a reduced subset: a rule CI does not enforce is not a
+      # rule. The inherited project ran only pyflakes and drifted accordingly.
+      - run: uv run ruff format --check .
+      - run: uv run ruff check .
+
+  test:
+    name: Tests (3.14)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync
+      # The full suite, on the interpreter production runs. The inherited project
+      # never ran its backend tests in CI at all — including the two suites covering
+      # its privacy controls — which is the single gap this job exists to close.
+      - run: uv run pytest --junit-xml=junit.xml
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: junit.xml
+
+  free-threading:
+    name: Tests (3.14t)
+    runs-on: ubuntu-latest
+    # Not blocking yet, per P0 §4.2: free-threading readiness is a coding discipline
+    # that also produces better code under the GIL, and enabling it is optional
+    # forever. The result is visible so regressions are noticed.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv python install 3.14t
+      - run: ./scripts/test-free-threading.sh
+
+  gates:
+    name: Programme gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync
+
+      - name: Exactly one migration head
+        run: uv run python scripts/check-heads.py
+
+      - name: No dynamic execution of runtime-sourced code
+        run: uv run python scripts/no_exec_gate.py
+
+      - name: No inherited branding on the product surface
+        run: uv run python scripts/naming_gate.py
+
+      - name: Every declared dependency is imported
+        run: uv run python scripts/zero_import_gate.py
+
+      - name: Dependency licences, and NOTICE matches what is installed
+        run: uv run python scripts/licence_gate.py
+
+      # Shallow, single-branch clones of the upstream references. They are only read,
+      # never built, and the scan fails rather than passes when they are missing —
+      # a misconfigured runner must not silently disable the strongest gate here.
+      - name: Fetch upstream references
+        run: |
+          git clone --depth 1 --branch v0.11.0 \
+            https://github.com/open-webui/open-webui.git .provenance/upstream-v0.11.0
+          git clone --depth 1 --branch v0.6.5 \
+            https://github.com/open-webui/open-webui.git .provenance/upstream-v0.6.5
+
+      - name: Provenance scan
+        run: uv run python scripts/provenance_scan.py
+
+  migrations:
+    name: Migrations from empty
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: simqx
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync
+      # Two concurrent upgraders, because that is what a worker fleet does on a cold
+      # start: the advisory lock must serialise them and both must succeed.
+      - name: Concurrent upgrade to head
+        env:
+          DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/simqx
+        run: |
+          uv run python -c "
+          import asyncio, os
+          from simqx.core.migrate import upgrade_to_head
+          url = os.environ['DATABASE_URL']
+          asyncio.run(asyncio.wait_for(asyncio.gather(upgrade_to_head(url), upgrade_to_head(url)), 120))
+          print('both upgraders completed')
+          "

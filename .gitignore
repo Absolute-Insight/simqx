@@ -32,3 +32,6 @@ node_modules/
 
 # Free-threading environment (scripts/test-free-threading.sh)
 .venv-ft/
+
+# Upstream references for the provenance scan (never committed)
+.provenance/

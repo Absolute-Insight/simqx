@@ -8,15 +8,81 @@ below. It includes **no Open WebUI code**, from any licence era.
 GENERATED SECTION — do not edit by hand
 --------------------------------------------------------------------------------
 
-The attribution list below is regenerated from resolved dependency metadata on
-every build by `scripts/licence-gate.py` (arriving in Task 1.9). A build fails
-when this file does not match what is actually installed, when any dependency
-carries an unclassified licence, or when any Tier C (GPL/AGPL) dependency is
-present. See ENGINEERING.md §3 for the tier policy.
+The attribution list below is regenerated from resolved dependency metadata by
+`scripts/licence_gate.py --write`. CI fails when this file does not match what is
+actually installed, when any dependency carries an unclassified licence, or when any
+Tier C (GPL/AGPL) dependency is present, so attribution cannot drift from reality.
+See ENGINEERING.md §3 for the tier policy.
 
 <!-- BEGIN GENERATED ATTRIBUTIONS -->
 
-(not yet generated — Task 1.9)
+The following third-party components are installed, with their licences as
+resolved from package metadata:
+
+- advanced_alchemy — MIT License
+- alembic — MIT
+- anyio — MIT
+- argon2-cffi — MIT
+- argon2-cffi-bindings — MIT
+- certifi — Mozilla Public License 2.0 (MPL 2.0)
+- cffi — MIT-0
+- charset-normalizer — MIT
+- click — BSD-3-Clause
+- coverage — Apache-2.0
+- cryptography — Apache-2.0 OR BSD-3-Clause
+- docker — Apache-2.0
+- EditorConfig — Python Software Foundation License
+- Faker — MIT License
+- fakeredis — BSD-3-Clause
+- granian — BSD License
+- greenlet — MIT AND PSF-2.0
+- h11 — MIT License
+- httpcore — BSD-3-Clause
+- httptools — MIT
+- httpx — BSD License
+- idna — BSD-3-Clause
+- iniconfig — MIT
+- Jinja2 — BSD License
+- jsbeautifier — MIT
+- litestar — MIT License
+- litestar-htmx — MIT License
+- Mako — MIT License
+- markdown-it-py — MIT License
+- MarkupSafe — BSD-3-Clause
+- mdurl — MIT License
+- msgspec — BSD-3-Clause
+- multidict — Apache License 2.0
+- multipart — MIT License
+- packaging — Apache-2.0 OR BSD-2-Clause
+- pluggy — MIT License
+- polyfactory — MIT License
+- psycopg — LGPL-3.0-only
+- psycopg-binary — LGPL-3.0-only
+- psycopg-pool — LGPL-3.0-only
+- pycparser — BSD-3-Clause
+- Pygments — BSD-2-Clause
+- PyJWT — MIT
+- pytest — MIT
+- pytest-asyncio — Apache-2.0
+- python-dotenv — BSD-3-Clause
+- PyYAML — MIT License
+- redis — MIT
+- requests — Apache Software License
+- rich — MIT License
+- rich-click — MIT License
+- ruff — MIT
+- sniffio — MIT License / Apache Software License
+- sortedcontainers — Apache Software License
+- SQLAlchemy — MIT
+- structlog — MIT OR Apache-2.0
+- testcontainers — Apache-2.0
+- typing_extensions — PSF-2.0
+- urllib3 — MIT
+- uvicorn — BSD-3-Clause
+- uvloop — Apache Software License / MIT License
+- watchfiles — MIT License
+- websockets — BSD-3-Clause
+- wrapt — BSD-2-Clause
 
 <!-- END GENERATED ATTRIBUTIONS -->
 

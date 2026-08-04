@@ -55,6 +55,25 @@ this one proves the pure-Python code is free-threading-safe, and
 `tests/core/test_free_threading.py` fails if any dependency other than the ones
 already recorded re-enables the GIL.
 
+## Gates
+
+CI enforces the rules in [`ENGINEERING.md`](ENGINEERING.md); each gate is also
+runnable on its own, and each has a test proving it fails on a planted violation:
+
+```bash
+uv run python scripts/check-heads.py        # exactly one migration head
+uv run python scripts/no_exec_gate.py       # no dynamic execution of runtime code
+uv run python scripts/naming_gate.py        # no inherited branding on the product
+uv run python scripts/zero_import_gate.py   # no unimported dependencies
+uv run python scripts/licence_gate.py       # licence tiers, and NOTICE is current
+uv run python scripts/provenance_scan.py    # no resemblance to upstream code
+uv run python scripts/licence_gate.py --write   # regenerate NOTICE
+```
+
+The provenance scan needs upstream checkouts under `.provenance/` (or
+`SIMQX_UPSTREAM_PATHS`); it **fails** without them rather than passing, because a
+scan with nothing to compare against is not a clean result.
+
 ## Layout
 
 ```
