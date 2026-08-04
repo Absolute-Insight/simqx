@@ -9,9 +9,15 @@ enforced in CI, not by convention.
 
 ## Status
 
-Sub-project **P1 — Core runtime & identity** (the walking skeleton). See
-[`docs/plans/`](docs/plans/) for the programme plan and
-[`docs/specs/`](docs/specs/) for the design of each sub-project.
+**P1 — Core runtime & identity is complete** (`v0.1.0`): the walking skeleton serves
+authenticated requests under Granian with multiple workers, with password and single-sign-on
+authentication, SCIM provisioning, permission resolution, the platform access-grant filter, and
+a queryable audit trail. Evidence for every exit check is in
+[`docs/verification/p1.md`](docs/verification/p1.md).
+
+Next is **P2 — Platform services**. See [`docs/plans/`](docs/plans/) for the programme plan and
+[`docs/specs/`](docs/specs/) for the design of each sub-project; P2 opens by expanding its spec
+into a per-task plan.
 
 ## Architecture in one paragraph
 

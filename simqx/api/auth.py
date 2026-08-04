@@ -96,6 +96,12 @@ async def sign_in(data: Credentials, request: Request, services: Services) -> Re
         address=request.client.host if request.client else None,
     )
 
+    # Put the account on the scope so the audit middleware can attribute the event. This
+    # endpoint does not authenticate — that is the point of it — so without this a sign-in is
+    # recorded with no actor and no subject, which is an audit record that cannot answer the
+    # one question it exists for.
+    request.scope['simqx_account'] = result.account  # type: ignore[typeddict-unknown-key]
+
     info = await _session_info(services, result.account, result.expires_at)
     return Response(
         info,
@@ -134,7 +140,7 @@ async def setup_state(services: Services) -> SetupState:
 
 
 @post('/setup', summary='Claim this deployment', exclude_from_auth=True, status_code=201)
-async def claim(data: SetupRequest, services: Services) -> SessionInfo:
+async def claim(data: SetupRequest, request: Request, services: Services) -> SessionInfo:
     """Create the sysadmin, once.
 
     Open only while no account exists at all; afterwards it is a conflict, so the window
@@ -144,6 +150,7 @@ async def claim(data: SetupRequest, services: Services) -> SessionInfo:
         raise ConflictError('This deployment has already been set up.')
 
     account = await services.bootstrap.create_sysadmin(email=data.email, password=data.password)
+    request.scope['simqx_account'] = account  # type: ignore[typeddict-unknown-key]
     return await _session_info(services, account, None)
 
 

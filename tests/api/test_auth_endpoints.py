@@ -285,3 +285,23 @@ async def _sysadmin(container):
 
     async with container.sessions() as session:
         return (await session.execute(select(Account).where(Account.role == Role.SYSADMIN))).scalar_one()
+
+
+async def test_a_recorded_sign_in_says_who_signed_in(client) -> None:
+    """An audit record that cannot name the actor cannot answer the question it exists for.
+
+    The sign-in endpoint deliberately does not authenticate, so nothing puts the account on
+    the request scope for the middleware to attribute — found while running P1's exit
+    verification against a live deployment, where every sign-in had been recorded with no
+    actor at all.
+    """
+    await _claim(client)
+    await client.post('/api/v1/auth/sign-in', json={'email': 'owner@example.com', 'password': PASSWORD})
+
+    container = client.app.state['container']
+    signed_in = [row for row in await container.audit.query() if row.event == 'auth.signed_in']
+
+    assert signed_in
+    assert signed_in[0].actor_label == 'owner@example.com'
+    assert signed_in[0].actor_id is not None
+    assert signed_in[0].subject_id == str(signed_in[0].actor_id)
