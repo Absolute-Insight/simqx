@@ -16,7 +16,7 @@ from collections.abc import Mapping
 from typing import Any, ClassVar, Final
 
 from litestar import Request, Response
-from litestar.exceptions import NotFoundException
+from litestar.exceptions import HTTPException, NotFoundException, ValidationException
 from litestar.status_codes import (
     HTTP_401_UNAUTHORIZED,
     HTTP_403_FORBIDDEN,
@@ -179,6 +179,44 @@ def not_found_handler(_: Request, __: NotFoundException) -> Response:
     return _problem_response(NotFoundError('resource').as_problem(), HTTP_404_NOT_FOUND)
 
 
+#: Framework-raised statuses, mapped onto our problem vocabulary so a caller sees one
+#: error shape whether the failure came from our code or from routing and validation.
+_STATUS_PROBLEM_TYPES: Final = {
+    HTTP_401_UNAUTHORIZED: ('authentication-required', 'Authentication required'),
+    HTTP_403_FORBIDDEN: ('permission-denied', 'Permission denied'),
+    HTTP_404_NOT_FOUND: ('not-found', 'Not found'),
+    HTTP_409_CONFLICT: ('conflict', 'Conflict'),
+    HTTP_422_UNPROCESSABLE_ENTITY: ('validation-failed', 'Validation failed'),
+    HTTP_429_TOO_MANY_REQUESTS: ('rate-limited', 'Too many requests'),
+    HTTP_503_SERVICE_UNAVAILABLE: ('dependency-unavailable', 'Service unavailable'),
+    400: ('validation-failed', 'Validation failed'),
+    405: ('method-not-allowed', 'Method not allowed'),
+}
+
+
+def http_exception_handler(_: Request, exc: HTTPException) -> Response:
+    """Litestar's own HTTP errors, rendered as problem details.
+
+    Without this the catch-all below claimed them, because every framework exception is
+    an ``Exception`` — which turned each request-validation failure into a 500 and told a
+    caller nothing about what was wrong with their request. Caught by a test that sent an
+    incomplete body.
+
+    Validation details are included because they describe the caller's own request; no
+    other status carries extra detail.
+    """
+    problem_type, title = _STATUS_PROBLEM_TYPES.get(exc.status_code, ('error', 'Error'))
+    problem: dict[str, Any] = {
+        'type': f'{PROBLEM_BASE_URI}/{problem_type}',
+        'title': title,
+        'status': exc.status_code,
+        'detail': exc.detail or title,
+    }
+    if isinstance(exc, ValidationException) and exc.extra:
+        problem['errors'] = exc.extra
+    return _problem_response(problem, exc.status_code)
+
+
 def internal_error_handler(request: Request, exc: Exception) -> Response:
     """Anything unplanned: log with the traceback, answer opaquely.
 
@@ -198,6 +236,10 @@ def exception_handlers() -> dict[Any, Any]:
     return {
         SimqxError: simqx_error_handler,
         NotFoundException: not_found_handler,
+        # More specific than the catch-all, and it must be: framework exceptions are
+        # exceptions too, and letting the catch-all have them makes every routing and
+        # validation failure a 500.
+        HTTPException: http_exception_handler,
         Exception: internal_error_handler,
     }
 
@@ -216,4 +258,5 @@ __all__ = [
     'SimqxError',
     'ValidationFailedError',
     'exception_handlers',
+    'http_exception_handler',
 ]

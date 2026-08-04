@@ -7,7 +7,8 @@ hides. Routers are assembled in ``simqx.api``; this module composes them with th
 app-wide concerns (errors, logging, schema) and nothing else.
 """
 
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
 from typing import Any
 
 from litestar import Litestar
@@ -16,6 +17,7 @@ from litestar.openapi import OpenAPIConfig
 from litestar.openapi.plugins import ScalarRenderPlugin
 
 from simqx.api import API_PREFIX, api_router
+from simqx.core.container import Container, build_container
 from simqx.core.env import Env, load_env
 from simqx.core.errors import exception_handlers
 from simqx.core.logging import configure_logging
@@ -36,25 +38,46 @@ def _openapi_config() -> OpenAPIConfig:
 def create_app(
     *,
     env: Env | None = None,
+    container: Container | None = None,
     extra_route_handlers: Sequence[Any] = (),
 ) -> Litestar:
     """Build the ASGI application.
 
-    ``env`` is injected in tests; in production it is read from the process
-    environment exactly once. ``extra_route_handlers`` exists for tests that need
-    a probe endpoint mounted under the real app configuration — it is not a
-    production extension point.
+    ``env`` is injected in tests; in production it is read from the process environment
+    exactly once. ``container`` lets a test supply services built against its own
+    database. ``extra_route_handlers`` mounts a probe endpoint under the real
+    configuration for tests — it is not a production extension point.
+
+    A container is only built when settings exist. Import must not require a configured
+    environment: CI generates the OpenAPI schema and runs the free-threading probe with
+    no database, and making import a deployment step would break both.
     """
     resolved_env = env if env is not None else _load_env_or_none()
     debug = bool(resolved_env and resolved_env.debug)
     configure_logging(debug=debug)
+
+    resolved_container = container
+    if resolved_container is None and resolved_env is not None:
+        resolved_container = build_container(resolved_env)
+
+    @asynccontextmanager
+    async def lifespan(app: Litestar) -> AsyncIterator[None]:
+        held = app.state.get('container')
+        if held is not None:
+            await held.start()
+        try:
+            yield
+        finally:
+            if held is not None:
+                await held.stop()
 
     return Litestar(
         route_handlers=[api_router, *extra_route_handlers],
         openapi_config=_openapi_config(),
         exception_handlers=exception_handlers(),
         debug=debug,
-        state=State({'env': resolved_env}),
+        lifespan=[lifespan],
+        state=State({'env': resolved_env, 'container': resolved_container}),
     )
 
 
