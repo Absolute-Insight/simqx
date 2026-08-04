@@ -167,23 +167,45 @@ Approving this plan approves these. Each is reversible at the cost named.
 
 ### Task 2.1: Valkey client, shared HTTP client, endpoint-locality classifier
 
+**Status: done.** Deviations from this task as planned are recorded in the steps.
+
 **Files:**
 
-- Create: `simqx/core/valkey.py` (async client factory from `env.valkey_url`, normalising a `redis://` scheme, `None` when unconfigured; `ping()`; pub/sub subscriber that holds a strong reference to its listener task; `close()`), `simqx/core/http.py` (one shared `httpx.AsyncClient` with timeouts and `follow_redirects=False`, closed on shutdown), `simqx/core/security/netloc.py` (host extraction agreed across multiple parsers plus the prepared-request encoding, IP-literal unwrapping including IPv4-mapped/6to4/Teredo, resolve-all-addresses-non-global, refuse on any parse or resolution failure, ~60 s verdict cache under an explicit lock, resolution via `asyncio.to_thread`)
-- Modify: `simqx/core/container.py` (`valkey`, `http` cached properties; wire `ConfigStore(publish=...)` to real cross-worker invalidation; close both in `stop()`), `simqx/platform/identity/services/oidc.py` (take the shared client instead of constructing its own)
-- Test: `tests/core/test_valkey.py`, `tests/core/test_http.py`, `tests/core/security/test_netloc.py`
+- Create: `simqx/core/valkey.py` (async client factory from `env.valkey_url`, `None` when unconfigured; `ping()` returning a verdict rather than raising; `Publisher`, the sync fire-and-forget callable the config store holds; `Subscriber`, holding a strong reference to its listener task), `simqx/core/http.py` (one shared `httpx.AsyncClient` with timeouts and `follow_redirects=False`, closed on shutdown), `simqx/core/security/netloc.py` (host extraction agreed across multiple parsers plus the prepared-request encoding, IP-literal unwrapping including IPv4-mapped/6to4/Teredo, all-addresses-non-global, refuse on any parse or resolution failure, ~60 s verdict cache under an explicit lock, resolution via `asyncio.to_thread`)
+- Modify: `simqx/core/container.py` (`valkey`, `http`, `endpoints`, `publisher`, `invalidation` cached properties; `ConfigStore(publish=...)` wired to real cross-worker invalidation; `start_subscriptions()`; `stop()` releasing only what was built), `simqx/core/config/store.py` (`notifies_peers`, so the wiring is observable without reaching into the store), `simqx/platform/identity/services/oidc.py` — **not needed**: P1 already accepted an injected client and wrapped it in `_Borrowed` so it is not closed by the borrower, so the container passes `self.http` and nothing in the service changed.
+- Test: `tests/core/test_valkey.py`, `tests/core/test_http.py`, `tests/core/test_container.py`, `tests/core/security/test_netloc.py` (79 tests, all runnable without a database or a container)
 - Dependencies: `valkey` (valkey-py, MIT — pure Python, so unlike a Rust-backed
   client it installs on 3.14t and cannot repeat the `psycopg-binary` problem); the
   test groups move to `fakeredis[valkey]`, which fakes a Valkey server directly.
 
 **Interfaces:**
 
-- Produces: `create_valkey(env) -> Valkey | None`, `Subscriber.listen(channel, handler)`, `Container.valkey`, `Container.http`, `classify_endpoint(url) -> Verdict` with `Verdict.is_local` and a refusal reason.
+- Produces: `create_client(env) -> Valkey | None`, `ping(client) -> bool`, `Publisher.__call__(channel)` / `.drain()`, `Subscriber.listen(channel, handler)` / `.stop()`, `Container.{valkey,http,endpoints,publisher,invalidation}`, `Container.start_subscriptions()`, and `Classifier.classify(url) -> Verdict` with `.is_local`, `.host` and a refusal `.reason`.
 
-- [ ] Step 1 (TDD cycle): a config write on one store instance invalidates a second instance's snapshot through a real pub/sub channel (the fake Valkey server), replacing P1's caller-supplied callable.
-- [ ] Step 2 (TDD cycle): the subscriber survives a garbage-collection pass (the requirements' "strong references held" defect) — assert the listener still delivers after `gc.collect()`.
-- [ ] Step 3 (TDD cycle): the classifier's parser-differential corpus — backslash authority, NUL truncation, percent-encoded dots, whitespace, hex and dotless literals, IPv4-mapped IPv6, single-label public delegation, private-network FQDN. Every disagreement and every failure refuses. Verdicts expire.
-- [ ] Step 4: no DNS on the event loop — a test asserts resolution is dispatched through `to_thread`. Commit.
+- [x] Step 1 (TDD cycle): a config write on one store instance invalidates a second instance's snapshot through a real pub/sub channel (the fake Valkey server), replacing P1's caller-supplied callable. **Done as two tests rather than one:** the publisher and subscriber round-trip against the fake server without a database, and the container-level test proves a peer notification reaches `ConfigStore.invalidate`. The store's own snapshot behaviour is already covered next to the database.
+- [x] Step 2 (TDD cycle): the subscriber survives a garbage-collection pass (the requirements' "strong references held" defect) — assert the listener still delivers after `gc.collect()`. Also covered for the publisher, whose in-flight task is equally collectable, and for a handler that raises: one bad notification must not deafen the worker to every later one.
+- [x] Step 3 (TDD cycle): the classifier's parser-differential corpus — backslash authority, NUL truncation, percent-encoded dots, whitespace, hex and dotless literals, IPv4-mapped IPv6, single-label public delegation, private-network FQDN. Every disagreement and every failure refuses. Verdicts expire.
+- [x] Step 4: no DNS on the event loop — a test asserts resolution is dispatched through `to_thread`. Commit.
+
+**What the work changed about the plan:**
+
+- **No scheme normalisation.** `valkey-py` accepts `valkey://`, `valkeys://`,
+  `redis://`, `rediss://` and `unix://`, parsing the Redis spellings identically,
+  and rejects anything else with a clear error. So there is nothing to translate;
+  what the module adds instead is a loud boot-time refusal naming
+  `SIMQX_VALKEY_URL`, because the alternative is discovering a typo as a stale
+  snapshot on one worker with no error anywhere.
+- **`Classifier.classify` is a method, not the planned module-level
+  `classify_endpoint`.** The verdict cache has to live somewhere, and a module-level
+  function means a module-level cache, which §4 forbids. The instance lives on
+  `Container.endpoints` so the cache is shared where it is useful.
+- **Every address a literal denotes is checked, not just the embedded one.** The
+  standard library reports `2002:0808:0808::` — 6to4 carrying 8.8.8.8 — as private
+  and not global, so a check of the outer address alone would call a public resolver
+  local. Outer *and* embedded must be non-global.
+- **Loopback is decided before reserved space.** `::1` is both loopback and, in the
+  standard library's model, reserved; a reserved-refusing rule placed first refuses
+  the most legitimate local endpoint there is. Found by a failing test.
 
 ### Task 2.2: Taskiq tier — broker, app factory, io-worker entrypoint
 

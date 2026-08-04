@@ -9,14 +9,19 @@ code free-threading-ready.
 from dataclasses import dataclass
 from functools import cached_property
 
+import httpx
+import valkey.asyncio as valkey_async
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from simqx.core.config.keys import build_registry
 from simqx.core.config.registry import Registry
-from simqx.core.config.store import ConfigStore
+from simqx.core.config.store import INVALIDATION_CHANNEL, ConfigStore
 from simqx.core.db import create_engine, create_session_factory
 from simqx.core.env import Env
+from simqx.core.http import create_http_client
+from simqx.core.security.netloc import Classifier
 from simqx.core.security.tokens import TokenService
+from simqx.core.valkey import Publisher, Subscriber, create_client
 from simqx.platform.audit.service import AuditService
 from simqx.platform.identity.grants import GrantService
 from simqx.platform.identity.permissions import PermissionRegistry, build_permission_registry
@@ -47,6 +52,29 @@ class Container:
         return create_session_factory(self.engine)
 
     @cached_property
+    def valkey(self) -> valkey_async.Valkey | None:
+        """The shared store, or `None` on a single-worker deployment."""
+        return create_client(self.env)
+
+    @cached_property
+    def http(self) -> httpx.AsyncClient:
+        """The one outbound client (P0 §4). Every caller takes this, not its own."""
+        return create_http_client()
+
+    @cached_property
+    def endpoints(self) -> Classifier:
+        """Endpoint locality, cached per host — shared so the cache is worth having."""
+        return Classifier()
+
+    @cached_property
+    def publisher(self) -> Publisher | None:
+        return None if self.valkey is None else Publisher(self.valkey)
+
+    @cached_property
+    def invalidation(self) -> Subscriber | None:
+        return None if self.valkey is None else Subscriber(self.valkey)
+
+    @cached_property
     def config_registry(self) -> Registry:
         return build_registry()
 
@@ -56,7 +84,12 @@ class Container:
 
     @cached_property
     def config(self) -> ConfigStore:
-        return ConfigStore(self.sessions, self.config_registry, secret_key=self.env.secret_key)
+        return ConfigStore(
+            self.sessions,
+            self.config_registry,
+            secret_key=self.env.secret_key,
+            publish=self.publisher,
+        )
 
     @cached_property
     def tokens(self) -> TokenService:
@@ -112,7 +145,7 @@ class Container:
 
     @cached_property
     def oidc(self) -> OidcService:
-        return OidcService(self.sessions, config=self.config, tokens=self.tokens)
+        return OidcService(self.sessions, config=self.config, tokens=self.tokens, client=self.http)
 
     @cached_property
     def scim(self) -> ScimService:
@@ -137,7 +170,45 @@ class Container:
 
             get_logger(__name__).info('config_seeded', keys=len(inserted))
 
+        await self.start_subscriptions()
+
+    async def start_subscriptions(self) -> None:
+        """Listen for peers' configuration writes.
+
+        Separate from `start` because it is the one part of startup that needs no
+        database: a worker that has finished migrating still has to be told when
+        another worker changes a setting, or it serves its snapshot until its own
+        next write.
+        """
+        if self.invalidation is None:
+            return
+
+        await self.invalidation.listen(INVALIDATION_CHANNEL, lambda _: self.config.invalidate())
+
     async def stop(self) -> None:
+        """Release what was built, in dependency order, and only what was built.
+
+        Reading through the properties here would *construct* a client in order to
+        close it, so shutdown looks in the instance dictionary instead.
+        """
+        subscriber: Subscriber | None = self.__dict__.get('invalidation')
+        if subscriber is not None:
+            await subscriber.stop()
+
+        publisher: Publisher | None = self.__dict__.get('publisher')
+        if publisher is not None:
+            # Notifications already in flight are worth waiting for: dropping one
+            # leaves a peer serving a setting an administrator has just changed.
+            await publisher.drain()
+
+        client: valkey_async.Valkey | None = self.__dict__.get('valkey')
+        if client is not None:
+            await client.aclose()
+
+        http: httpx.AsyncClient | None = self.__dict__.get('http')
+        if http is not None:
+            await http.aclose()
+
         await self.engine.dispose()
 
 

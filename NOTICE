@@ -79,6 +79,7 @@ resolved from package metadata:
 - urllib3 — MIT
 - uvicorn — BSD-3-Clause
 - uvloop — Apache Software License / MIT License
+- valkey — MIT License
 - watchfiles — MIT License
 - websockets — BSD-3-Clause
 - wrapt — BSD-2-Clause

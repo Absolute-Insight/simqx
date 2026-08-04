@@ -22,12 +22,15 @@ dependencies = [
     # Deployments install the `binary` extra (or link system libpq); the
     # free-threading CI job installs neither and runs the non-database suite.
     'psycopg[pool]>=3.3',
-    # advanced-alchemy and redis are deliberately absent, though the programme plan
-    # declares both at bootstrap. Nothing imports either yet: simqx/core/db.py
-    # hand-rolls the engine, session factory and UUIDv7 mixin that advanced-alchemy
-    # would supply, and the config store's pub/sub invalidation is not built. The
-    # zero-import gate exists to stop exactly this kind of dead weight, so each is
-    # re-declared by the commit that first imports it rather than exempted here.
+    # Valkey rather than Redis (ENGINEERING.md §3–4), and valkey-py rather than
+    # valkey-glide: pure Python, so it installs on 3.14t. A Rust-backed client
+    # would repeat the psycopg-binary problem this file already works around.
+    'valkey>=6.1',
+    # advanced-alchemy is deliberately absent, though the programme plan declares it
+    # at bootstrap: nothing imports it, because simqx/core/db.py hand-rolls the
+    # engine, session factory and UUIDv7 mixin it would supply. The zero-import gate
+    # exists to stop exactly this kind of dead weight, so it is re-declared by the
+    # commit that first imports it rather than exempted there.
     'structlog>=25.5',
     'pyjwt>=2.11',
     'cryptography>=46.0',
@@ -42,7 +45,7 @@ binary = ['psycopg[binary]>=3.3']
 # `ft` is the subset that installs on free-threaded builds: everything here has a
 # cp314t wheel. `dev` adds the binary driver and the container harness, so the
 # free-threading job runs `--no-default-groups --group ft`.
-ft = ['pytest>=9.0', 'pytest-asyncio>=1.3', 'coverage>=7.12', 'fakeredis>=2.32']
+ft = ['pytest>=9.0', 'pytest-asyncio>=1.3', 'coverage>=7.12', 'fakeredis[valkey]>=2.32']
 dev = [
     { include-group = 'ft' },
     'ruff>=0.15',

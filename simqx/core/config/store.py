@@ -158,6 +158,17 @@ class ConfigStore:
             return self._encrypt(plain if isinstance(plain, str) else msgspec.json.encode(plain).decode())
         return plain
 
+    @property
+    def notifies_peers(self) -> bool:
+        """Whether a write reaches other workers.
+
+        False on a single-worker deployment, where there are no peers and nothing is
+        lost. What it must never be is False on a *multi*-worker one — that is a
+        write on one worker that every other worker keeps serving stale, and `Env`
+        refuses more than one worker without a shared store for this reason.
+        """
+        return self._publish is not None
+
     def invalidate(self) -> None:
         """Drop the local snapshot. Called on write and on a peer's notification."""
         self._snapshot = None

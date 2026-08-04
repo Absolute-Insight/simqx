@@ -63,14 +63,10 @@ when adding or moving one.
 
 ## Gotchas
 
-<<<<<<< HEAD
-- **`PYTHONPATH=.` for the gate scripts.** Running `scripts/check-heads.py` puts
-=======
 - **uv must be ≥ 0.11.7** (`pyproject.toml` `[tool.uv] required-version`). An older
   uv refuses to sync with a version error rather than a dependency error, which
   reads like a lockfile problem and is not one.
-- **`PYTHONPATH=.` for the gate scripts.** Running `scripts/check_heads.py` puts
->>>>>>> 62e14b3 (feat(core): Valkey rather than Redis for shared state)
+- **`PYTHONPATH=.` for the gate scripts.** Running `scripts/check-heads.py` puts
   `scripts/` on `sys.path[0]`, so `import simqx` fails without it. CI avoids this
   via `uv run`, which installs the project.
 - **Ruff runs its full ruleset in CI**, not a subset — including `S` (bandit),
