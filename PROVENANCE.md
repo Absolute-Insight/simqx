@@ -19,7 +19,7 @@ provenance scan enforces this independently of this ledger.
 | Subsystem                        | Origin           | Source / requirement basis                    |
 | -------------------------------- | ---------------- | --------------------------------------------- |
 | `simqx/core` (app, env, errors, logging) | Authored fresh | `docs/requirements/p1-identity.md` §6 |
-| `simqx/platform/identity`        | Authored fresh   | `docs/requirements/p1-identity.md` §1–5        |
+| `simqx/platform/identity` (schema) | Authored fresh | `docs/requirements/p1-identity.md` §1–5 — entities and invariants only; no inherited schema, column names or API paths |
 | `simqx/platform/audit`           | Authored fresh   | `docs/requirements/p1-identity.md` §7          |
 | `migrations`                     | Authored fresh   | P1 spec data model                             |
 | CI gates (`scripts/`)            | Authored fresh   | P1 spec §CI, P8 spec D7                        |
