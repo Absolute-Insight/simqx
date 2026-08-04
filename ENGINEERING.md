@@ -109,8 +109,19 @@ columns, 15 foreign keys, 0 `relationship()` declarations, 75 JSON columns):
 ## 7. Naming
 
 The Python package is `simqx`; environment variables are `SIMQX_*`. No
-identifier, file name, string literal, comment, log message or documentation line
-in this repository contains "webui", "open_webui" or "Open WebUI".
+identifier, file name, string literal, comment, log message, UI copy, error
+message or configuration key in this repository contains "webui", "open_webui" or
+"Open WebUI". The CI naming gate enforces this over the code tree.
+
+**Scoped carve-out, deliberate:** the provenance, licence and requirements
+documents name the upstream project, because stating a clean-room boundary
+requires naming what one is clean of. P0 §9 states the ban absolutely, yet P0
+itself names Open WebUI throughout — read absolutely, the rule forbids its own
+source document. The rule's purpose is that no trace of the inherited product
+reaches the product surface, so the gate covers `simqx/`, `web/`, `migrations/`,
+configuration and deployment assets, and exempts exactly `ENGINEERING.md`,
+`PROVENANCE.md`, `NOTICE`, and `docs/{specs,plans,requirements}/`. A mention
+anywhere else fails the build.
 
 ## 8. Size and shape
 
