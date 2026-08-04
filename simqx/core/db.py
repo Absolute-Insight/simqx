@@ -52,9 +52,21 @@ def uuid7() -> uuid.UUID:
 
 
 class Base(AsyncAttrs, DeclarativeBase):
-    """Declarative base for every model."""
+    """Declarative base for every model.
+
+    ``eager_defaults`` makes SQLAlchemy fetch server-generated values with the write
+    itself, using RETURNING. Without it a column the database stamps — ``updated_at``,
+    which carries an ``onupdate`` — is left expired after a commit, and reading it once the
+    session has closed raises ``DetachedInstanceError``. That surfaces as a 500 from any
+    service that mutates a row and returns it, which is most of them; it was found the
+    first time a SCIM patch tried to render the account it had just updated.
+
+    The alternative was to stamp timestamps in Python, but the database should stamp rows so
+    that a migration or a maintenance script writes the same values as the application.
+    """
 
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
+    __mapper_args__ = {'eager_defaults': True}
 
 
 class UuidPrimaryKeyMixin:

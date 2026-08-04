@@ -16,7 +16,7 @@ from litestar.datastructures import State
 from litestar.openapi import OpenAPIConfig
 from litestar.openapi.plugins import ScalarRenderPlugin
 
-from simqx.api import API_PREFIX, api_router
+from simqx.api import API_PREFIX, ROUTERS
 from simqx.core.container import Container, build_container
 from simqx.core.env import Env, load_env
 from simqx.core.errors import exception_handlers
@@ -72,7 +72,7 @@ def create_app(
                 await held.stop()
 
     return Litestar(
-        route_handlers=[api_router, *extra_route_handlers],
+        route_handlers=[*ROUTERS, *extra_route_handlers],
         openapi_config=_openapi_config(),
         exception_handlers=exception_handlers(),
         debug=debug,

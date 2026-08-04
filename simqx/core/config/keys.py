@@ -166,6 +166,27 @@ def register_identity_keys(registry: Registry) -> Registry:
     )
     registry.register(
         ConfigKey(
+            'identity.scim_enabled',
+            type=bool,
+            default=False,
+            section=Section.IDENTITY,
+            description='Whether an identity provider may provision accounts over SCIM. '
+            'Off by default, and a deployment with it off does not advertise that it could.',
+        )
+    )
+    registry.register(
+        ConfigKey(
+            'identity.scim_token',
+            type=str,
+            default='',
+            section=Section.IDENTITY,
+            secret=True,
+            lock_class=LockClass.CREDENTIAL,
+            description='Bearer token the provisioning system presents. Compared in constant time.',
+        )
+    )
+    registry.register(
+        ConfigKey(
             'identity.default_group',
             type=str,
             default='',

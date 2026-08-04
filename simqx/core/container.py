@@ -21,6 +21,7 @@ from simqx.platform.identity.grants import GrantService
 from simqx.platform.identity.permissions import PermissionRegistry, build_permission_registry
 from simqx.platform.identity.ratelimit import SigninRateLimiter
 from simqx.platform.identity.revocation import RevocationStore
+from simqx.platform.identity.scim.service import ScimService
 from simqx.platform.identity.services.accounts import AccountService, DeletionHooks
 from simqx.platform.identity.services.auth import AuthService
 from simqx.platform.identity.services.bootstrap import BootstrapService
@@ -107,6 +108,10 @@ class Container:
     @cached_property
     def oidc(self) -> OidcService:
         return OidcService(self.sessions, config=self.config, tokens=self.tokens)
+
+    @cached_property
+    def scim(self) -> ScimService:
+        return ScimService(self.sessions, config=self.config, hooks=self.deletion_hooks)
 
     @cached_property
     def bootstrap(self) -> BootstrapService:

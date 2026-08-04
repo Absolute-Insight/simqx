@@ -115,6 +115,10 @@ class Account(UuidPrimaryKeyMixin, TimestampMixin, Base):
         _enum(AccountState, 'account_state'), nullable=False, default=AccountState.ACTIVE
     )
 
+    #: How a provisioning system names this account. Unique, because two accounts
+    #: claiming one external identity would make every later sync ambiguous.
+    scim_external_id: Mapped[str | None] = mapped_column(String(255), nullable=True, unique=True)
+
     avatar_url: Mapped[str | None] = mapped_column(Text(), nullable=True)
     timezone: Mapped[str | None] = mapped_column(String(64), nullable=True)
     locale: Mapped[str | None] = mapped_column(String(16), nullable=True)
