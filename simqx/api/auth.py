@@ -14,6 +14,7 @@ import msgspec
 from litestar import Request, Response, Router, get, post
 from litestar.datastructures import Cookie
 from litestar.di import Provide
+from litestar.response import Redirect
 
 from simqx.api.deps import (
     CurrentAccount,
@@ -23,8 +24,13 @@ from simqx.api.deps import (
     provide_container,
     token_from,
 )
-from simqx.core.errors import ConflictError
+from simqx.core.errors import AuthenticationRequiredError, ConflictError
 from simqx.platform.identity.services.auth import SESSION_COOKIE
+
+#: Where the provider sends the caller back. It must match byte-for-byte between the
+#: authorization request and the code exchange, or the provider refuses the exchange —
+#: which is why it is built in one place rather than spelled out at each call site.
+CALLBACK_PATH = '/api/v1/auth/oidc/callback'
 
 
 class Credentials(msgspec.Struct, frozen=True):
@@ -160,9 +166,63 @@ async def _session_info(services: Services, account: Any, expires_at: dt.datetim
     )
 
 
+@get('/oidc/start', summary='Begin single sign-on', exclude_from_auth=True, status_code=303)
+async def oidc_start(request: Request, services: Services) -> Redirect:
+    """Send the caller to the identity provider.
+
+    The redirect URI is derived from the request rather than configured, so a deployment
+    reachable at several names does not need one setting per name — and the provider
+    rejects anything not registered with it anyway.
+    """
+    authorization = await services.oidc.begin(redirect_uri=_callback_uri(request))
+    return Redirect(path=authorization.url, status_code=303)
+
+
+@get('/oidc/callback', summary='Complete single sign-on', exclude_from_auth=True, status_code=303)
+async def oidc_callback(request: Request, services: Services) -> Redirect:
+    """Exchange the code, then hand the browser a session.
+
+    The cookie is httpOnly here as everywhere. The inherited system left exactly this one
+    readable so the frontend could collect the token after the redirect, which turned any
+    script injection into a session theft; the browser holds the cookie and never needs to
+    see inside it.
+
+    The two parameters are read from the query rather than declared as arguments, because
+    `state` is a name the framework reserves for application state. This endpoint is a
+    browser redirect target that no generated client ever calls, so nothing is lost by
+    reading them here — and the alternative was a parameter whose Python name and wire name
+    disagreed for a reason unrelated to either.
+    """
+    code = request.query_params.get('code', '')
+    state = request.query_params.get('state', '')
+    if not code or not state:
+        raise AuthenticationRequiredError('Single sign-on failed.')
+
+    _, token = await services.oidc.complete(code=code, state=state, redirect_uri=_callback_uri(request))
+    lifetime = services.tokens.lifetime
+    expires_at = dt.datetime.now(dt.UTC) + lifetime if lifetime else None
+
+    return Redirect(
+        path='/',
+        status_code=303,
+        cookies=[_session_cookie(token, expires_at, secure=not services.env.debug)],
+    )
+
+
+def _callback_uri(request: Request) -> str:
+    """The absolute callback URL, derived from the request.
+
+    Derived rather than configured so a deployment reachable under several names does not
+    need a setting for each. The provider still refuses any redirect URI not registered
+    with it, so this cannot be used to send a code somewhere else.
+    """
+    base = str(request.base_url).rstrip('/')
+    return f'{base}{CALLBACK_PATH}'
+
+
 auth_router = Router(
     path='/auth',
-    route_handlers=[sign_in, sign_out, session_info, setup_state, claim],
+    route_handlers=[sign_in, sign_out, session_info, setup_state, claim, oidc_start, oidc_callback],
     dependencies={'services': Provide(provide_container), 'account': Provide(provide_account)},
     tags=['authentication'],
 )

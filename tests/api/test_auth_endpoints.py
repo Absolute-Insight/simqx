@@ -172,3 +172,22 @@ async def test_framework_errors_are_problem_details_not_500s(client) -> None:
 
     assert wrong_method.status_code == 405
     assert wrong_method.json()['type'].endswith('/method-not-allowed')
+
+
+async def test_single_sign_on_is_absent_until_configured(client) -> None:
+    """404, because a disabled feature must be indistinguishable from one that never was.
+
+    An interface asks whether single sign-on exists in order to decide whether to offer the
+    button; a 403 would answer a different question, and would confirm the feature exists
+    to anyone probing.
+    """
+    response = await client.get('/api/v1/auth/oidc/start', follow_redirects=False)
+
+    assert response.status_code == 404
+    assert response.json()['type'].endswith('/not-found')
+
+
+async def test_the_callback_refuses_a_request_with_no_code(client) -> None:
+    response = await client.get('/api/v1/auth/oidc/callback?state=whatever', follow_redirects=False)
+
+    assert response.status_code == 401

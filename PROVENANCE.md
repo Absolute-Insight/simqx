@@ -21,6 +21,7 @@ provenance scan enforces this independently of this ledger.
 | `simqx/core` (app, env, errors, logging) | Authored fresh | `docs/requirements/p1-identity.md` §6 |
 | `simqx/platform/identity` (schema, auth, permissions, grants, accounts, groups) | Authored fresh | `docs/requirements/p1-identity.md` §1–5 — entities, invariants and behaviours only; no inherited schema, column names or API paths |
 | `simqx/api` (controllers, DI, guards) | Authored fresh | P1 spec §API shape; route names are SIMQX's own |
+| `simqx/platform/identity/services/oidc.py` | Authored fresh | `docs/requirements/p1-identity.md` §2 (OIDC behaviours) + the OpenID Connect specification |
 | `simqx/platform/audit`           | Authored fresh   | `docs/requirements/p1-identity.md` §7          |
 | `migrations`                     | Authored fresh   | P1 spec data model                             |
 | CI gates (`scripts/`)            | Authored fresh   | P1 spec §CI, P8 spec D7                        |

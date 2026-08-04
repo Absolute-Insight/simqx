@@ -25,6 +25,7 @@ from simqx.platform.identity.services.accounts import AccountService, DeletionHo
 from simqx.platform.identity.services.auth import AuthService
 from simqx.platform.identity.services.bootstrap import BootstrapService
 from simqx.platform.identity.services.groups import GroupService
+from simqx.platform.identity.services.oidc import OidcService
 
 #: The session lifetime used before the configuration store can be consulted. The
 #: token service needs a value at construction, and configuration is a database read;
@@ -102,6 +103,10 @@ class Container:
     @cached_property
     def grants(self) -> GrantService:
         return GrantService(self.sessions, permissions=self.permission_registry)
+
+    @cached_property
+    def oidc(self) -> OidcService:
+        return OidcService(self.sessions, config=self.config, tokens=self.tokens)
 
     @cached_property
     def bootstrap(self) -> BootstrapService:
