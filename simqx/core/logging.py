@@ -52,8 +52,10 @@ def configure_logging(*, debug: bool = False, level: int = logging.INFO) -> None
     """Install the logging configuration. Idempotent; call once at startup."""
     shared: list[structlog.typing.Processor] = [
         structlog.contextvars.merge_contextvars,
-        structlog.stdlib.add_log_level,
-        structlog.stdlib.add_logger_name,
+        structlog.processors.add_log_level,
+        # NOT structlog.stdlib.add_logger_name: it reads ``logger.name``, which the
+        # native WriteLogger does not have, so the pairing raises AttributeError on
+        # the first line actually logged. ``get_logger`` binds the name instead.
         structlog.processors.TimeStamper(fmt='iso', utc=True),
         structlog.processors.StackInfoRenderer(),
         _redact_sensitive,
@@ -71,8 +73,13 @@ def configure_logging(*, debug: bool = False, level: int = logging.INFO) -> None
     )
 
 
-def get_logger(name: str) -> structlog.stdlib.BoundLogger:
-    return structlog.get_logger(name)
+def get_logger(name: str) -> Any:
+    """A logger with its origin bound.
+
+    The name is bound into the event dict here rather than derived from the
+    underlying logger object, because the native writer has no name to derive.
+    """
+    return structlog.get_logger().bind(logger=name)
 
 
 __all__ = ['SENSITIVE_KEYS', 'configure_logging', 'get_logger']
