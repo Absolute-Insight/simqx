@@ -43,8 +43,17 @@ uv run granian --interface asgi simqx.core.app:app --reload   # dev server
 Free-threading parity, which CI also runs:
 
 ```bash
-uv run --python 3.14t pytest
+./scripts/test-free-threading.sh
 ```
+
+Use the script rather than `uv run --python 3.14t` directly: the latter rebuilds
+`.venv` with the free-threaded interpreter, and the next ordinary `uv run` then
+fails because `psycopg-binary` publishes no cp314t wheel. The script keeps that
+environment in `.venv-ft/` and skips the database-backed tests, which need the
+driver the free-threaded build cannot install. The GIL build is the blocking gate;
+this one proves the pure-Python code is free-threading-safe, and
+`tests/core/test_free_threading.py` fails if any dependency other than the ones
+already recorded re-enables the GIL.
 
 ## Layout
 

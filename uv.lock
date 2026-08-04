@@ -1000,21 +1000,33 @@ dependencies = [
     { name = "httpx" },
     { name = "litestar", extra = ["standard"] },
     { name = "msgspec" },
-    { name = "psycopg", extra = ["binary", "pool"] },
+    { name = "psycopg", extra = ["pool"] },
     { name = "pyjwt" },
     { name = "redis" },
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "structlog" },
 ]
 
+[package.optional-dependencies]
+binary = [
+    { name = "psycopg", extra = ["binary"] },
+]
+
 [package.dev-dependencies]
 dev = [
     { name = "coverage" },
     { name = "fakeredis" },
+    { name = "psycopg", extra = ["binary"] },
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "ruff" },
     { name = "testcontainers" },
+]
+ft = [
+    { name = "coverage" },
+    { name = "fakeredis" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
 ]
 
 [package.metadata]
@@ -1027,21 +1039,30 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.28" },
     { name = "litestar", extras = ["standard"], specifier = ">=2.19" },
     { name = "msgspec", specifier = ">=0.20" },
-    { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.3" },
+    { name = "psycopg", extras = ["binary"], marker = "extra == 'binary'", specifier = ">=3.3" },
+    { name = "psycopg", extras = ["pool"], specifier = ">=3.3" },
     { name = "pyjwt", specifier = ">=2.11" },
     { name = "redis", specifier = ">=7.1" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.44" },
     { name = "structlog", specifier = ">=25.5" },
 ]
+provides-extras = ["binary"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "coverage", specifier = ">=7.12" },
     { name = "fakeredis", specifier = ">=2.32" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.3" },
     { name = "pytest", specifier = ">=9.0" },
     { name = "pytest-asyncio", specifier = ">=1.3" },
     { name = "ruff", specifier = ">=0.15" },
     { name = "testcontainers", extras = ["postgres"], specifier = ">=4.15" },
+]
+ft = [
+    { name = "coverage", specifier = ">=7.12" },
+    { name = "fakeredis", specifier = ">=2.32" },
+    { name = "pytest", specifier = ">=9.0" },
+    { name = "pytest-asyncio", specifier = ">=1.3" },
 ]
 
 [[package]]

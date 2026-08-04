@@ -16,21 +16,34 @@ dependencies = [
     'granian>=2.7',
     'httpx>=0.28',
     'argon2-cffi>=25.1',
-    'psycopg[binary,pool]>=3.3',
+    # Pure-Python psycopg in the base dependency set, with the prebuilt binary as
+    # an extra. psycopg-binary publishes no free-threaded (cp314t) wheel, and
+    # requiring it here would make the whole project unresolvable on 3.14t —
+    # exactly the C-extension constraint that gates free-threading (P0 §4.2).
+    # Deployments install the `binary` extra (or link system libpq); the
+    # free-threading CI job installs neither and runs the non-database suite.
+    'psycopg[pool]>=3.3',
     'redis>=7.1',
     'structlog>=25.5',
     'pyjwt>=2.11',
     'cryptography>=46.0',
 ]
 
+[project.optional-dependencies]
+# Prebuilt libpq. Install for any deployment or development environment on a
+# GIL build; omit where no cp314t wheel exists (see the note above).
+binary = ['psycopg[binary]>=3.3']
+
 [dependency-groups]
+# `ft` is the subset that installs on free-threaded builds: everything here has a
+# cp314t wheel. `dev` adds the binary driver and the container harness, so the
+# free-threading job runs `--no-default-groups --group ft`.
+ft = ['pytest>=9.0', 'pytest-asyncio>=1.3', 'coverage>=7.12', 'fakeredis>=2.32']
 dev = [
-    'pytest>=9.0',
-    'pytest-asyncio>=1.3',
+    { include-group = 'ft' },
     'ruff>=0.15',
-    'fakeredis>=2.32',
+    'psycopg[binary]>=3.3',
     'testcontainers[postgres]>=4.15',
-    'coverage>=7.12',
 ]
 
 [build-system]

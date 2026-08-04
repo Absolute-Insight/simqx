@@ -29,3 +29,6 @@ data/
 
 # Node (frontend arrives in P6)
 node_modules/
+
+# Free-threading environment (scripts/test-free-threading.sh)
+.venv-ft/
