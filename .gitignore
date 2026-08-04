@@ -35,3 +35,7 @@ node_modules/
 
 # Upstream references for the provenance scan (never committed)
 .provenance/
+
+# Agent tooling: the shared configuration is committed, the personal overrides are not
+.claude/settings.local.json
+.codegraph/

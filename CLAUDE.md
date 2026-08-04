@@ -1,0 +1,82 @@
+# SIMQX
+
+Proprietary Python backend. Python 3.14, FastAPI, async SQLAlchemy, Alembic, uv.
+93 Python modules; no frontend yet (`web/` is planned, not present).
+
+```
+simqx/core/       app, container, db, env, errors, logging, migrate, config/, security/
+simqx/platform/   identity/ (auth, accounts, groups, grants, permissions, scim/), audit/
+simqx/api/        controllers, DI, guards
+migrations/       Alembic; alembic.ini is at the REPO ROOT (prepend_sys_path = .)
+scripts/          the programme gates CI runs
+tests/            testpaths; mirrors the package layout
+```
+
+## ENGINEERING.md is binding
+
+[ENGINEERING.md](ENGINEERING.md) is not style guidance — every rule in it is
+enforced by CI, and §1/§3 carry legal weight. **Read it before writing code in a
+new area.** The rules most likely to catch you out:
+
+- **§1 Clean-room.** No code, function, block or expression may be copied or
+  transliterated from the inherited upstream project, in any licence era — nor may
+  its database schema, API paths or configuration key names be reproduced.
+  Behaviour comes from `docs/requirements/`, which is deliberately free of
+  inherited code and names. `PROVENANCE.md` records every subsystem's origin, and
+  **a commit that adds or moves a subsystem updates it in the same commit.**
+  `.provenance/` holds upstream clones for the similarity scan only; it is
+  read-only and a hook blocks the file tools from reading it.
+- **§2 No dynamic execution.** No `exec`, `eval`, or `compile` on a string from
+  outside this repository, at any privilege level. Extensions run out-of-process.
+  (`re.compile` on a literal is fine.)
+- **§4 Free-threading-ready from the first commit.** No module-global mutable
+  state, no reliance on GIL atomicity, thread-safe caches, explicit thread pools.
+  No blocking call on the event loop — sync work goes through `asyncio.to_thread`.
+  No CPU-bound work in the web process.
+- **§5 Schema.** Declared `ForeignKey` with explicit `ondelete` *and* a mapped
+  `relationship()`. Normalised tables. A JSON column needs written justification
+  in the model docstring. UUIDv7 primary keys (`uuid.uuid7()`, stdlib in 3.14).
+  Exactly one Alembic head, always.
+- **§6 Privacy.** Redaction is fail-closed. Audit records carry entity counts
+  only, never raw values or message content. A disabled feature returns 404
+  *before* a permission check returns 403.
+- **§7 Naming.** Package is `simqx`; env vars are `SIMQX_*`. No identifier,
+  string, comment, log message or key names the inherited project, outside
+  `ENGINEERING.md`, `PROVENANCE.md`, `NOTICE`, and `docs/{specs,plans,requirements}/`.
+- **§9 Tests first.** The failing test is written and *seen to fail* before the
+  implementation.
+
+## Commands
+
+```bash
+uv sync                                   # install (CI does this first)
+.venv/bin/pytest                          # full suite; -q, --strict-markers, --strict-config
+.venv/bin/ruff format . && .venv/bin/ruff check .
+./scripts/test-free-threading.sh          # the 3.14t run
+PYTHONPATH=. .venv/bin/python scripts/check-heads.py   # gates need the repo root on the path
+.venv/bin/alembic upgrade head            # run from the repo root, not migrations/
+```
+
+Use `/gates` to run all six programme gates before committing, and `/subsystem`
+when adding or moving one.
+
+## Gotchas
+
+- **`PYTHONPATH=.` for the gate scripts.** Running `scripts/check-heads.py` puts
+  `scripts/` on `sys.path[0]`, so `import simqx` fails without it. CI avoids this
+  via `uv run`, which installs the project.
+- **Ruff runs its full ruleset in CI**, not a subset — including `S` (bandit),
+  `ASYNC`, `DTZ` (naive datetimes are a bug class here), `B`, `TID`, `N`. A
+  `PostToolUse` hook formats and lints each Python file as it is edited so this
+  surfaces immediately.
+- **`licence_gate.py` verifies `NOTICE`; it rewrites only with `--write`.** When it
+  reports staleness, regenerate rather than editing `NOTICE` by hand.
+- **`provenance_scan.py` fails when the upstream references are missing**, on
+  purpose — a misconfigured runner must not silently disable the strongest gate.
+  It needs both `.provenance/upstream-v0.11.0` and `.provenance/upstream-v0.6.5`.
+- **The 3.14t job is `continue-on-error`.** Free-threading regressions are visible
+  but do not fail the build, so §4 relies on review. The
+  `free-threading-reviewer` agent covers it.
+- **Relative imports across parents are banned** (`flake8-tidy-imports`
+  `ban-relative-imports = 'parents'`); `simqx` is first-party for isort. Import
+  `datetime as dt`; `from datetime import …` and `from ast import …` are banned.
