@@ -17,6 +17,7 @@ from simqx.core.config.store import ConfigStore
 from simqx.core.db import create_engine, create_session_factory
 from simqx.core.env import Env
 from simqx.core.security.tokens import TokenService
+from simqx.platform.audit.service import AuditService
 from simqx.platform.identity.grants import GrantService
 from simqx.platform.identity.permissions import PermissionRegistry, build_permission_registry
 from simqx.platform.identity.ratelimit import SigninRateLimiter
@@ -77,6 +78,10 @@ class Container:
         deletion — see `AccountService.delete`.
         """
         return DeletionHooks()
+
+    @cached_property
+    def audit(self) -> AuditService:
+        return AuditService(self.sessions)
 
     @cached_property
     def auth(self) -> AuthService:

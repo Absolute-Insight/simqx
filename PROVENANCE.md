@@ -23,7 +23,7 @@ provenance scan enforces this independently of this ledger.
 | `simqx/api` (controllers, DI, guards) | Authored fresh | P1 spec §API shape; route names are SIMQX's own |
 | `simqx/platform/identity/services/oidc.py` | Authored fresh | `docs/requirements/p1-identity.md` §2 (OIDC behaviours) + the OpenID Connect specification |
 | `simqx/platform/identity/scim`, `simqx/api/scim.py` | Authored fresh | `docs/requirements/p1-identity.md` §5 + RFC 7643/7644. SCIM paths come from the standard — the only names SIMQX inherits, and it inherits them from a specification rather than from an implementation |
-| `simqx/platform/audit`           | Authored fresh   | `docs/requirements/p1-identity.md` §7          |
+| `simqx/platform/audit`, `simqx/api/audit.py` | Authored fresh | `docs/requirements/p1-identity.md` §7 — the two-plane design and the counts-only rule are carried as requirements; the queryable table replaces the inherited log-file-only trail |
 | `migrations`                     | Authored fresh   | P1 spec data model                             |
 | CI gates (`scripts/`)            | Authored fresh   | P1 spec §CI, P8 spec D7                        |
 

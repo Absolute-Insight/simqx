@@ -21,6 +21,7 @@ from simqx.core.container import Container, build_container
 from simqx.core.env import Env, load_env
 from simqx.core.errors import exception_handlers
 from simqx.core.logging import configure_logging
+from simqx.platform.audit.middleware import create_audit_middleware
 
 
 def _openapi_config() -> OpenAPIConfig:
@@ -76,6 +77,9 @@ def create_app(
         openapi_config=_openapi_config(),
         exception_handlers=exception_handlers(),
         debug=debug,
+        # Outermost, so it sees the status of every response including the ones an
+        # exception handler produced.
+        middleware=[create_audit_middleware],
         lifespan=[lifespan],
         state=State({'env': resolved_env, 'container': resolved_container}),
     )

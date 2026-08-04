@@ -11,6 +11,7 @@ file-wide so a genuinely stray import still shows up.
 """
 
 from simqx.core.config import models as _config_models  # noqa: F401
+from simqx.platform.audit import models as _audit_models  # noqa: F401
 from simqx.platform.identity import models as _identity_models  # noqa: F401
 
 __all__: list[str] = []

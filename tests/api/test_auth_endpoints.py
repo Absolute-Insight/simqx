@@ -191,3 +191,97 @@ async def test_the_callback_refuses_a_request_with_no_code(client) -> None:
     response = await client.get('/api/v1/auth/oidc/callback?state=whatever', follow_redirects=False)
 
     assert response.status_code == 401
+
+
+async def test_authentication_attempts_reach_the_audit_trail(client) -> None:
+    """The trail is a query, not a log file to grep.
+
+    Both outcomes are recorded, including the refusal — a refused sign-in is where an
+    investigation starts, and it happens before there is an authenticated caller to attribute
+    it to. The container is read directly because the point is what landed in the table.
+    """
+    await _claim(client)
+    await client.post('/api/v1/auth/sign-in', json={'email': 'owner@example.com', 'password': PASSWORD})
+    await client.post('/api/v1/auth/sign-in', json={'email': 'owner@example.com', 'password': 'wrong entirely'})
+
+    container = client.app.state['container']
+    recorded = [row.event for row in await container.audit.query()]
+
+    assert 'auth.sign_in_failed' in recorded
+    assert 'auth.signed_in' in recorded
+    assert 'sysadmin.created' in recorded
+
+
+async def test_the_trail_records_metadata_and_not_bodies(client) -> None:
+    """A password sent to the sign-in endpoint must appear nowhere in the trail.
+
+    The inherited middleware could capture request bodies and masked passwords with a regular
+    expression, which only removes what someone remembered to name. Nothing captures bodies
+    here, so there is nothing to mask.
+    """
+    await _claim(client)
+    await client.post('/api/v1/auth/sign-in', json={'email': 'owner@example.com', 'password': PASSWORD})
+
+    container = client.app.state['container']
+    rows = await container.audit.query()
+
+    assert rows
+    for row in rows:
+        assert PASSWORD not in str(row.data)
+        assert 'password' not in row.data
+        assert row.method in {'POST', 'GET', None}
+        assert row.status is not None
+
+
+async def test_health_checks_do_not_fill_the_trail(client) -> None:
+    """Otherwise a probe every few seconds buries everything that matters."""
+    for _ in range(3):
+        await client.get('/api/v1/health/live')
+
+    container = client.app.state['container']
+    assert await container.audit.query() == []
+
+
+async def test_the_audit_endpoints_require_the_audit_section(client) -> None:
+    """A compliance role reads the trail without holding the rest of administration.
+
+    The sysadmin passes because the sysadmin passes every section; an ordinary account does
+    not, and a subadmin does only with this section granted.
+    """
+    await _claim(client)
+    await client.post('/api/v1/auth/sign-in', json={'email': 'owner@example.com', 'password': PASSWORD})
+
+    events = await client.get('/api/v1/audit/events')
+    catalogue = await client.get('/api/v1/audit/catalog')
+
+    assert events.status_code == 200
+    assert any(row['event'] == 'sysadmin.created' for row in events.json())
+    assert catalogue.status_code == 200
+    assert any(entry['event'] == 'auth.signed_in' for entry in catalogue.json())
+
+
+async def test_an_ordinary_account_cannot_read_the_trail(client) -> None:
+    """403, because the caller is known and better credentials would not help."""
+    await _claim(client)
+    await client.post('/api/v1/auth/sign-in', json={'email': 'owner@example.com', 'password': PASSWORD})
+
+    container = client.app.state['container']
+    sysadmin = (await container.accounts.list_accounts(await _sysadmin(container)))[0]
+    await container.accounts.create(sysadmin, email='ordinary@example.com', display_name='Ordinary', password=PASSWORD)
+
+    await client.post('/api/v1/auth/sign-out')
+    await client.post('/api/v1/auth/sign-in', json={'email': 'ordinary@example.com', 'password': PASSWORD})
+
+    response = await client.get('/api/v1/audit/events')
+
+    assert response.status_code == 403
+
+
+async def _sysadmin(container):
+    """The sysadmin account, for tests that need to act as it inside the services."""
+    from sqlalchemy import select
+
+    from simqx.platform.identity.models import Account, Role
+
+    async with container.sessions() as session:
+        return (await session.execute(select(Account).where(Account.role == Role.SYSADMIN))).scalar_one()
