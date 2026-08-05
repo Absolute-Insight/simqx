@@ -39,3 +39,14 @@ node_modules/
 # Agent tooling: the shared configuration is committed, the personal overrides are not
 .claude/settings.local.json
 .codegraph/
+
+# Transport between sessions, not history. A git bundle carrying one task is ~600K,
+# and a patch is a diff that has already landed by the time anyone would read it.
+bundles/
+patches/
+
+# Windows marks downloaded files with an alternate data stream; WSL sees it as a file
+*:Zone.Identifier
+
+# Personal editor workspace. Commit one deliberately if the team agrees to share it
+simqx.code-workspace

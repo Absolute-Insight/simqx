@@ -13,6 +13,7 @@ import ast
 import re
 import sys
 import tomllib
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Final
 
@@ -32,6 +33,14 @@ IMPORT_NAMES: Final = {
     'alembic': 'alembic',
     'httpx': 'httpx',
 }
+
+#: Where first-party Python lives. An allowlist, as in `naming_gate.py`, and for a
+#: reason that cost this gate its soundness: walking the repository while skipping a
+#: denylist of directory names mis-answers the question the moment a directory nobody
+#: listed appears. `.venv-ft`, `.provenance` and `.codegraph` are all full of Python,
+#: and a declared dependency whose own package gets walked looks imported — so the
+#: gate passed *vacuously*, which is worse than failing, because it reads as proof.
+SCANNED_ROOTS: Final = ('simqx', 'mlworker', 'migrations', 'scripts', 'tests')
 
 #: Dependencies that are legitimately never imported by first-party code, with the
 #: reason. Kept short on purpose: every entry is an exception being argued for.
@@ -54,12 +63,29 @@ def declared_dependencies(pyproject: Path) -> list[str]:
     return names
 
 
-def imported_modules(root: Path) -> set[str]:
-    """Every top-level module imported anywhere in the tree."""
+def imported_modules(root: Path, roots: Sequence[str] = SCANNED_ROOTS) -> set[str]:
+    """Every top-level module imported by first-party code.
+
+    `roots` is a parameter rather than a constant read from module scope so that a
+    caller — a test with its own layout — has to say where first-party code lives
+    instead of inheriting this product's answer by accident.
+    """
     modules: set[str] = set()
 
-    for path in sorted(root.rglob('*.py')):
-        if any(part in {'__pycache__', '.venv', 'node_modules'} for part in path.parts):
+    for name in roots:
+        base = root / name
+        if not base.is_dir():
+            continue
+        modules |= _imports_under(base)
+
+    return modules
+
+
+def _imports_under(base: Path) -> set[str]:
+    modules: set[str] = set()
+
+    for path in sorted(base.rglob('*.py')):
+        if '__pycache__' in path.parts:
             continue
         try:
             tree = ast.parse(path.read_text(encoding='utf-8'))
@@ -74,9 +100,9 @@ def imported_modules(root: Path) -> set[str]:
     return modules
 
 
-def unused_dependencies(project_root: Path) -> list[str]:
+def unused_dependencies(project_root: Path, roots: Sequence[str] = SCANNED_ROOTS) -> list[str]:
     declared = declared_dependencies(project_root / 'pyproject.toml')
-    imported = imported_modules(project_root)
+    imported = imported_modules(project_root, roots)
 
     unused = []
     for name in declared:

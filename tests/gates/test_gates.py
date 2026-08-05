@@ -165,6 +165,36 @@ def test_licence_gate_fails_on_an_unclassifiable_licence() -> None:
     assert result.ok is False
 
 
+def test_the_zero_import_gate_looks_only_at_first_party_code(tmp_path: Path) -> None:
+    """A virtual environment is not first-party code, and this is why it matters.
+
+    The gate used to walk the whole repository and skip a denylist of directory names —
+    `.venv`, `__pycache__`, `node_modules`. Anything else full of Python was fair game:
+    `.venv-ft` from the free-threading run, `.provenance` from the similarity scan, a
+    code index. Every declared dependency then looks imported, because its own package
+    is sitting right there importing itself, and the gate reports success.
+
+    That is the failure mode a gate must not have. Failing loudly is recoverable;
+    passing vacuously is read as proof and stops anyone looking.
+    """
+    from scripts.zero_import_gate import unused_dependencies
+
+    (tmp_path / 'pyproject.toml').write_text(
+        '[project]\nname = "x"\ndependencies = ["httpx>=0.28"]\n',
+        encoding='utf-8',
+    )
+    (tmp_path / 'simqx').mkdir()
+    (tmp_path / 'simqx' / '__init__.py').write_text('"""No httpx here."""\n', encoding='utf-8')
+
+    # The shape that defeated it: Python under a directory the denylist never named.
+    for directory in ('.venv-ft/lib/python3.14t/site-packages', '.provenance/upstream-v0.11.0'):
+        planted = tmp_path / directory
+        planted.mkdir(parents=True)
+        (planted / 'client.py').write_text('import httpx\n', encoding='utf-8')
+
+    assert unused_dependencies(tmp_path) == ['httpx']
+
+
 def test_a_licence_stated_only_in_a_shipped_file_is_still_read(tmp_path: Path) -> None:
     """Some distributions state no licence in metadata at all, and ship the text.
 
@@ -239,7 +269,9 @@ def test_zero_import_gate_reports_a_dependency_nothing_imports(tmp_path: Path) -
     (tmp_path / 'thing').mkdir()
     (tmp_path / 'thing' / 'client.py').write_text('import httpx\n')
 
-    assert unused_dependencies(tmp_path) == ['pytube']
+    # `roots` is explicit because the gate scans an allowlist of first-party directories
+    # rather than the whole tree; this fixture's layout is its own.
+    assert unused_dependencies(tmp_path, roots=('thing',)) == ['pytube']
 
 
 # -- provenance ---------------------------------------------------------------
