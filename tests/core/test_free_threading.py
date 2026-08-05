@@ -28,13 +28,16 @@ FREE_THREADED_BUILD = bool(sysconfig.get_config_var('Py_GIL_DISABLED'))
 # Modules known to re-enable the GIL, with the reason. Shorten this list as
 # upstreams ship free-threading-ready wheels; never lengthen it without a
 # deliberate decision recorded here.
-KNOWN_GIL_ENABLERS: dict[str, str] = {
-    'sqlalchemy.cyextension.collections': (
-        'SQLAlchemy C extensions have not declared free-threading support. '
-        'Pure-Python fallbacks exist, so this is a performance question, not a '
-        'correctness one.'
-    ),
-}
+#
+# Empty, and not because every dependency declared support. SQLAlchemy's cp314t
+# wheel still ships C extensions that do not, and importing them re-enabled the GIL
+# for the whole run — so this job used to pass *under a GIL*, which reads as
+# evidence of free-threading safety while proving none of it. The free-threading
+# environment now builds SQLAlchemy without its C extensions
+# (`DISABLE_SQLALCHEMY_CEXT=1`, `--no-binary-package sqlalchemy` in
+# `scripts/test-free-threading.sh`), which costs some ORM speed in a job that is not
+# measuring speed. Take that away and this list grows back.
+KNOWN_GIL_ENABLERS: dict[str, str] = {}
 
 _PROBE = """
 import warnings
@@ -75,6 +78,30 @@ def test_only_known_dependencies_re_enable_the_gil() -> None:
     assert not resolved, (
         f'These no longer re-enable the GIL: {sorted(resolved)}. '
         'Remove them from KNOWN_GIL_ENABLERS — the constraint has lifted.'
+    )
+
+
+@pytest.mark.skipif(not FREE_THREADED_BUILD, reason='meaningful only on a free-threaded build')
+def test_the_gil_is_still_disabled_once_the_application_is_imported() -> None:
+    """The question the allowlist answers indirectly, asked directly.
+
+    Warning text is a proxy: it tells you which module complained, not whether the
+    interpreter you are testing under still has its GIL off. Asking the interpreter
+    is the assertion that cannot be satisfied by a warning nobody emitted — a
+    dependency that re-enables the GIL without warning would pass the allowlist test
+    and fail this one.
+    """
+    result = subprocess.run(
+        [sys.executable, '-c', 'import sys; import simqx.core.app; print(sys._is_gil_enabled())'],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    assert result.stdout.strip() == 'False', (
+        'The GIL is enabled after importing the application, so this run proves '
+        'nothing about free-threading safety. Find what re-enabled it and install '
+        'it without C extensions, as the free-threading job does for SQLAlchemy.'
     )
 
 

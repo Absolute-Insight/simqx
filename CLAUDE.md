@@ -81,6 +81,14 @@ when adding or moving one.
 - **The 3.14t job is `continue-on-error`.** Free-threading regressions are visible
   but do not fail the build, so §4 relies on review. The
   `free-threading-reviewer` agent covers it.
+- **The 3.14t environment builds SQLAlchemy without C extensions** and is not just
+  `.venv` on another interpreter. Its cp314t wheel ships extensions that have not
+  declared free-threading support, and importing them re-enables the GIL for the
+  whole process — the job then passes *under a GIL*, which looks like evidence and
+  is not. `scripts/test-free-threading.sh` sets `DISABLE_SQLALCHEMY_CEXT=1` and
+  `--no-binary-package sqlalchemy`; `KNOWN_GIL_ENABLERS` in
+  `tests/core/test_free_threading.py` is empty because of that, not because
+  upstream shipped support.
 - **Relative imports across parents are banned** (`flake8-tidy-imports`
   `ban-relative-imports = 'parents'`); `simqx` is first-party for isort. Import
   `datetime as dt`; `from datetime import …` and `from ast import …` are banned.
