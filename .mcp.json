@@ -6,7 +6,8 @@
     },
     "github": {
       "type": "http",
-      "url": "https://api.githubcopilot.com/mcp/"
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headersHelper": "bash \"${CLAUDE_PROJECT_DIR:-.}/scripts/mcp-github-headers.sh\""
     }
   }
 }
