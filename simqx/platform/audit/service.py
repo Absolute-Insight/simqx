@@ -23,8 +23,8 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from simqx.core.logging import get_logger
-from simqx.platform.audit import catalog
 from simqx.platform.audit.models import AuditEvent
+from simqx.platform.events import catalog
 
 logger = get_logger(__name__)
 

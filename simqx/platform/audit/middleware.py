@@ -20,8 +20,8 @@ from litestar.enums import ScopeType
 from litestar.types import ASGIApp, Message, Receive, Scope, Send
 
 from simqx.core.logging import get_logger
-from simqx.platform.audit.catalog import Source
 from simqx.platform.audit.service import RequestContext
+from simqx.platform.events.catalog import Source
 
 logger = get_logger(__name__)
 

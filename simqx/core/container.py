@@ -6,6 +6,8 @@ is created per application, which is what lets tests build their own and what ke
 code free-threading-ready.
 """
 
+import os
+import socket
 from dataclasses import dataclass
 from functools import cached_property
 
@@ -24,6 +26,8 @@ from simqx.core.security.netloc import Classifier
 from simqx.core.security.tokens import TokenService
 from simqx.core.valkey import Publisher, Subscriber, create_client
 from simqx.platform.audit.service import AuditService
+from simqx.platform.events.publisher import EventBus
+from simqx.platform.events.sinks import AuditSink, LogSink
 from simqx.platform.identity.grants import GrantService
 from simqx.platform.identity.permissions import PermissionRegistry, build_permission_registry
 from simqx.platform.identity.ratelimit import SigninRateLimiter
@@ -68,6 +72,24 @@ class Container:
     def endpoints(self) -> Classifier:
         """Endpoint locality, cached per host — shared so the cache is worth having."""
         return Classifier()
+
+    @cached_property
+    def instance(self) -> str:
+        """What this process calls itself in an event envelope.
+
+        Host and pid when the deployment has not named it: enough to tell two workers
+        apart in a trail, which is the question an envelope's instance answers.
+        """
+        return self.env.instance_id or f'{socket.gethostname()}:{os.getpid()}'
+
+    @cached_property
+    def events(self) -> EventBus:
+        """The publish side of the catalog, with the sinks a deployment always has.
+
+        The webhook sink is registered by the settings surface once its configuration is
+        readable; these two need nothing configured.
+        """
+        return EventBus(sinks=[AuditSink(self.audit), LogSink()], instance=self.instance)
 
     @cached_property
     def broker(self) -> AsyncBroker:

@@ -1,7 +1,12 @@
-"""Every event SIMQX can record, declared once.
+"""Every event SIMQX can record or publish, declared once.
 
 The catalog is the contract: publishing a name that is not declared here raises, so an
 event cannot be invented at a call site and then be missing from whatever reads the trail.
+
+It lives in `platform/events` rather than `platform/audit` because the audit trail is one
+of its readers and no longer the only one. P2 adds admin webhooks and a transactional
+outbox that projects a read model, and a second registry beside this one would drift —
+"publishing an unknown name raises" only means something while there is one list.
 
 **Payloads carry metadata only.** Counts, field names, identifiers, outcomes — never message
 content, never a credential, never a personal detail beyond the subject's own identifier.
@@ -35,16 +40,48 @@ class EventType:
     ``fields`` names what the payload may carry. Declaring them means the metadata-only rule
     can be checked against the declaration rather than against whatever a call site happened
     to pass.
+
+    ``projectable`` marks an event a read model is built from. Those go to the transactional
+    outbox in the publishing transaction rather than to a sink afterwards, because a
+    projection that misses an event is silently wrong until somebody rebuilds it — the
+    difference between at-least-once and best-effort, decided per event rather than per call
+    site. Nothing in P1's families is projectable; P7's sales entities are.
     """
 
     name: str
     subject: str
     description: str
     fields: tuple[str, ...] = field(default_factory=tuple)
+    projectable: bool = False
+
+    @property
+    def resource(self) -> str:
+        """The `resource` half of `resource.operation`."""
+        return self.name.split('.', 1)[0]
+
+    @property
+    def operation(self) -> str:
+        return self.name.split('.', 1)[1]
+
+    @property
+    def message(self) -> str:
+        """A human line, derived rather than declared twice.
+
+        Every event already carries a description; a separate message field would be a
+        second place to update and a first place to forget. `account.role_changed` reads
+        as "account role changed", which is what a webhook consumer wants in a list.
+        """
+        return f'{self.resource} {self.operation.replace("_", " ")}'
 
 
-def _event(name: str, subject: str, description: str, *fields: str) -> EventType:
-    return EventType(name=name, subject=subject, description=description, fields=fields)
+def _event(name: str, subject: str, description: str, *fields: str, projectable: bool = False) -> EventType:
+    return EventType(
+        name=name,
+        subject=subject,
+        description=description,
+        fields=fields,
+        projectable=projectable,
+    )
 
 
 #: Declared events, by name. Grouped by the resource they concern.

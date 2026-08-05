@@ -36,11 +36,16 @@ class Env(msgspec.Struct, frozen=True, kw_only=True):
     workers: int = 1
     debug: bool = False
     public_url: str | None = None
+    #: What this process calls itself in an event envelope and in the projector's
+    #: bookkeeping. Optional: the container derives host and pid when it is unset, which
+    #: is right for compose and wrong for a fleet where an operator wants stable names.
+    instance_id: str | None = None
 
     def __repr__(self) -> str:
         return (
             f'Env(database_url={self.database_url!r}, valkey_url={self.valkey_url!r}, '
             f'workers={self.workers!r}, debug={self.debug!r}, public_url={self.public_url!r}, '
+            f'instance_id={self.instance_id!r}, '
             'secret_key=<redacted>)'
         )
 
@@ -106,6 +111,7 @@ def load_env(source: Mapping[str, str] | None = None) -> Env:
         workers=workers,
         debug=_bool(source, 'DEBUG', default=False),
         public_url=source.get(f'{ENV_PREFIX}PUBLIC_URL', '').strip() or None,
+        instance_id=source.get(f'{ENV_PREFIX}INSTANCE_ID', '').strip() or None,
     )
 
 

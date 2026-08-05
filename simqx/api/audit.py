@@ -86,7 +86,7 @@ async def read_catalog() -> list[dict[str, Any]]:
     Published because a reader interpreting a trail needs to know what is absent by design
     rather than absent by accident.
     """
-    from simqx.platform.audit import catalog
+    from simqx.platform.events import catalog
 
     return [
         {

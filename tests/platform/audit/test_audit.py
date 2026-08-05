@@ -15,10 +15,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from simqx.core.errors import ValidationFailedError
-from simqx.platform.audit import catalog
 from simqx.platform.audit.middleware import AuditLevel, should_audit
 from simqx.platform.audit.models import AuditEvent
 from simqx.platform.audit.service import AuditService, RequestContext
+from simqx.platform.events import catalog
 
 # -- the catalog as a contract ------------------------------------------------
 
