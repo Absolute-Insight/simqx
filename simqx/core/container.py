@@ -8,6 +8,7 @@ code free-threading-ready.
 
 import os
 import socket
+from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cached_property
 
@@ -26,8 +27,11 @@ from simqx.core.security.netloc import Classifier
 from simqx.core.security.tokens import TokenService
 from simqx.core.valkey import Publisher, Subscriber, create_client
 from simqx.platform.audit.service import AuditService
+from simqx.platform.events.delivery import deliver
 from simqx.platform.events.publisher import EventBus
+from simqx.platform.events.repository import EndpointSnapshot, WebhookRepository
 from simqx.platform.events.sinks import AuditSink, LogSink
+from simqx.platform.events.webhooks import Delivery, WebhookSink
 from simqx.platform.identity.grants import GrantService
 from simqx.platform.identity.permissions import PermissionRegistry, build_permission_registry
 from simqx.platform.identity.ratelimit import SigninRateLimiter
@@ -39,7 +43,7 @@ from simqx.platform.identity.services.bootstrap import BootstrapService
 from simqx.platform.identity.services.groups import GroupService
 from simqx.platform.identity.services.oidc import OidcService
 from simqx.platform.tasks.broker import build_broker
-from simqx.platform.tasks.declare import TaskRegistry
+from simqx.platform.tasks.declare import DeclaredTask, TaskRegistry
 
 #: The session lifetime used before the configuration store can be consulted. The
 #: token service needs a value at construction, and configuration is a database read;
@@ -84,12 +88,51 @@ class Container:
 
     @cached_property
     def events(self) -> EventBus:
-        """The publish side of the catalog, with the sinks a deployment always has.
+        """The publish side of the catalog, with every sink this deployment has."""
+        return EventBus(
+            sinks=[AuditSink(self.audit), LogSink(), self.webhook_sink],
+            instance=self.instance,
+        )
 
-        The webhook sink is registered by the settings surface once its configuration is
-        readable; these two need nothing configured.
+    @cached_property
+    def webhooks(self) -> WebhookRepository:
+        return WebhookRepository(self.sessions)
+
+    @cached_property
+    def webhook_delivery(self) -> DeclaredTask[Delivery]:
+        """The queued POST. Declared once per process, on this container's broker.
+
+        The configuration is read inside the handler, at delivery time: an administrator
+        turning webhooks off expects deliveries already queued to stop, not only future ones.
         """
-        return EventBus(sinks=[AuditSink(self.audit), LogSink()], instance=self.instance)
+
+        async def handle(payload: Delivery) -> None:
+            await deliver(
+                payload,
+                client=self.http,
+                enabled=await self.config.get('integration.webhooks_enabled'),
+                timeout_seconds=await self.config.get('integration.webhook_timeout_seconds'),
+            )
+
+        return self.tasks.declare('webhook.deliver', Delivery, handle)
+
+    @cached_property
+    def webhook_sink(self) -> WebhookSink:
+        return WebhookSink(
+            load_endpoints=self._webhook_endpoints,
+            accounts_in_groups=self.webhooks.accounts_in_groups,
+            queue=self.webhook_delivery.send,
+        )
+
+    async def _webhook_endpoints(self) -> Sequence[EndpointSnapshot]:
+        """Endpoints to consider for an event, or nothing when the feature is off.
+
+        The switch is checked before the query, so a deployment that has not turned webhooks
+        on pays nothing for them on every published event — and off is the default.
+        """
+        if not await self.config.get('integration.webhooks_enabled'):
+            return ()
+        return await self.webhooks.enabled_endpoints()
 
     @cached_property
     def broker(self) -> AsyncBroker:

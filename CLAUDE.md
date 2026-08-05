@@ -63,6 +63,9 @@ when adding or moving one.
 
 ## Gotchas
 
+- **`postgres`-marked tests skip without a database**, and there are ~190 of them — a
+  green run is not a full run. They use Docker by default; `SIMQX_TEST_DATABASE_URL`
+  points them at an existing PostgreSQL instead (whose tables they drop between tests).
 - **uv must be ≥ 0.11.7** (`pyproject.toml` `[tool.uv] required-version`). An older
   uv refuses to sync with a version error rather than a dependency error, which
   reads like a lockfile problem and is not one.

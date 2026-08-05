@@ -36,6 +36,10 @@ class Section(StrEnum):
     CONVERSATION = 'conversation'
     STORAGE = 'storage'
     OBSERVABILITY = 'observability'
+    #: Outbound integration: event webhooks now, and whatever else publishes to a system
+    #: outside this one. Distinct from `general` because an operator who is looking for
+    #: "why did that endpoint stop firing" should not have to read past the deployment name.
+    INTEGRATION = 'integration'
 
 
 class LockClass(StrEnum):

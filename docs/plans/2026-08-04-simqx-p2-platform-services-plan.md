@@ -244,23 +244,47 @@ Approving this plan approves these. Each is reversible at the cost named.
 
 ### Task 2.3: Event catalog, sanitizing envelope, publisher, sinks
 
+**Status: done.**
+
 **Files:**
 
-- Create: `simqx/platform/events/{__init__,catalog,envelope,publisher,sinks}.py`, `simqx/platform/events/models.py` (`event_webhook`: URL, enabled, filters, audience targeting), `simqx/api/webhooks.py` (sysadmin CRUD, filter validated against the catalog at save)
-- Move: `simqx/platform/audit/catalog.py` → `simqx/platform/events/catalog.py` (per E1), widened with `projectable` and derived description/message; update P1 call sites and `simqx/platform/audit/service.py`
-- Migration: `0005_events.py` (down_revision `0004_audit`)
-- Modify: `simqx/core/config/registry.py` (`Section.INTEGRATION`), `simqx/core/config/keys.py` (webhook enable/timeout keys)
-- Test: `tests/platform/events/test_catalog.py`, `test_envelope.py`, `test_publisher.py`, `test_webhooks.py`; `tests/api/test_webhook_endpoints.py`
+- Create: `simqx/platform/events/{__init__,envelope,publisher,sinks,filters,models,repository,webhooks,delivery}.py`, `simqx/api/webhooks.py`
+- Move: `simqx/platform/audit/catalog.py` → `simqx/platform/events/catalog.py` (per E1), widened with `projectable`, the `resource`/`operation` split, and a derived message; P1's four call sites repointed and nothing else changed
+- Migration: `0005_events.py` — `event_webhook` plus filter, account and group rows
+- Modify: `simqx/core/config/registry.py` (`Section.INTEGRATION`), `core/config/keys.py` (`integration.webhooks_enabled`, `integration.webhook_timeout_seconds`), `core/container.py` (`instance`, `events`, `webhooks`, `webhook_delivery`, `webhook_sink`), `core/env.py` (`SIMQX_INSTANCE_ID`), `platform/models_for_migrations.py`, `api/__init__.py`, `tests/conftest.py`
+- Test: `tests/platform/events/{test_catalog,test_envelope,test_publisher,test_sinks,test_filters,test_webhooks,test_delivery}.py`, `tests/api/test_webhook_endpoints.py` (105 tests)
 
 **Interfaces:**
 
-- Produces: `publish(event, *, actor, subject, source, data)` raising on an uncatalogued name; `Envelope` (schema version, id, name, resource, operation, timestamp, instance id, source, sanitized actor, subject, data, message); sinks `audit` (P1's `AuditService`), `webhook` (a Taskiq delivery task with retries).
+- Produces: `catalog.get(name)`, `envelope.build(...)`, `EventBus.publish(...)` / `.add_sink(...)`, `AuditSink`, `LogSink`, `WebhookSink`, `filters.validate_pattern` / `.matches`, `WebhookRepository`, `deliver(payload, …)`, and `/api/v1/webhooks`.
 
-- [ ] Step 1 (TDD cycle): the catalog move is behaviour-preserving — P1's audit tests pass unchanged against the relocated catalog, and `FORBIDDEN_FIELD_FRAGMENTS` still fails a planted event declaring a value-bearing field.
-- [ ] Step 2 (TDD cycle): envelope sanitization — sensitive key names and suffix patterns stripped recursively, strings truncated at 1000 chars, actors reduced to the safe-field allowlist. A nested secret is the test that matters.
-- [ ] Step 3 (TDD cycle): a sink that raises does not break the publisher, and the failure is logged (fire-and-forget is a guarantee, not an accident).
-- [ ] Step 4 (TDD cycle): webhook filters — exact, `prefix.*`, all; a filter naming an uncatalogued event is rejected at save; audience targeting delivers to a matching user/group hook and an untargeted hook, and an event with no associated users reaches only untargeted hooks.
-- [ ] Step 5 (TDD cycle): the webhook surface returns 404 before 403 when the feature is disabled (§6 ordering). Commit; `PROVENANCE.md` records `platform/events` and the catalog's move in the same commit.
+- [x] Step 1 (TDD cycle): the catalog move is behaviour-preserving — P1's audit tests pass unchanged, and the forbidden-fragment walk still fails a planted event declaring a value-bearing field.
+- [x] Step 2 (TDD cycle): envelope sanitization — sensitive keys stripped recursively (including inside lists), strings truncated, actors reduced to the allowlist. A nested provider key is the test that matters.
+- [x] Step 3 (TDD cycle): a sink that raises does not break the publisher, and a sink *after* the failing one is still reached.
+- [x] Step 4 (TDD cycle): webhook filters — exact, `prefix.*`, all; a filter naming no declared event is refused at save; targeting delivers to matching accounts and to group members, and an event concerning nobody reaches only untargeted endpoints.
+- [x] Step 5 (TDD cycle): the surface returns 404 before 403 when the feature is disabled, asserted from a request that has no right to be there — the only vantage point from which the ordering is observable.
+
+**What the work changed about the plan:**
+
+- **A blanket `*_key` sanitizer rule was wrong**, and a failing test caught it: it strips
+  `config_key`, the field P1's configuration events use to say *which* setting changed. The
+  catalog's design-time rule had already made that judgement by listing `secret` and `token`
+  and deliberately not `key`, so credential-shaped names are enumerated instead.
+- **The 404-before-403 ordering lives in one guard**, not in each handler. A guard runs
+  before handler dependencies, and the ordering is the part worth reading at a glance.
+- **A client error is permanent, not retried.** A 4xx means the endpoint will never accept
+  this payload; retrying it four times is four requests that were never going to work and it
+  buries the signal an administrator needs.
+- **The master switch is read at delivery, not at publish**, so turning webhooks off stops a
+  queued backlog instead of draining it into somebody's endpoint. It is also checked before
+  the endpoint query, so a deployment with the feature off — the default — pays nothing per
+  published event.
+- **`tests/conftest.py` grew `SIMQX_TEST_DATABASE_URL`.** The database tests required Docker,
+  and without a daemon ~190 of them skipped while the suite reported itself green. That is
+  how an unrun migration reaches CI. With a local PostgreSQL the full suite runs: 551 passed.
+- **`PROVENANCE.md` was owed three entries** from Tasks 2.1–2.3 and did not get them in those
+  commits, which §1 requires. Recorded here, with the omission named rather than quietly
+  fixed.
 
 ### Task 2.4: Transactional outbox and relay
 

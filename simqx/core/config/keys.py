@@ -211,12 +211,46 @@ def register_observability_keys(registry: Registry) -> Registry:
     return registry
 
 
+def register_integration_keys(registry: Registry) -> Registry:
+    """Event webhooks: the master switch, and the budget one delivery may spend.
+
+    The endpoints themselves are rows, not settings — they have filters, an audience and a
+    lifecycle, which a key cannot express. What lives here is what applies to all of them.
+    """
+    registry.register(
+        ConfigKey(
+            'integration.webhooks_enabled',
+            type=bool,
+            default=False,
+            section=Section.INTEGRATION,
+            description=(
+                'Whether configured endpoints receive events. Off by default: a deployment '
+                'that has not decided where its events go should not be sending them anywhere.'
+            ),
+        )
+    )
+    registry.register(
+        ConfigKey(
+            'integration.webhook_timeout_seconds',
+            type=int,
+            default=10,
+            section=Section.INTEGRATION,
+            description=(
+                'How long one delivery attempt may take. A slow endpoint is retried by the '
+                'worker rather than waited on, so this bounds the attempt and not the event.'
+            ),
+        )
+    )
+    return registry
+
+
 def build_registry() -> Registry:
     """The registry the application runs with."""
     registry = Registry()
     register_core_keys(registry)
     register_authentication_keys(registry)
     register_identity_keys(registry)
+    register_integration_keys(registry)
     register_observability_keys(registry)
     return registry
 
@@ -226,5 +260,6 @@ __all__ = [
     'register_authentication_keys',
     'register_core_keys',
     'register_identity_keys',
+    'register_integration_keys',
     'register_observability_keys',
 ]

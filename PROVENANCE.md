@@ -24,6 +24,10 @@ provenance scan enforces this independently of this ledger.
 | `simqx/platform/identity/services/oidc.py` | Authored fresh | `docs/requirements/p1-identity.md` §2 (OIDC behaviours) + the OpenID Connect specification |
 | `simqx/platform/identity/scim`, `simqx/api/scim.py` | Authored fresh | `docs/requirements/p1-identity.md` §5 + RFC 7643/7644. SCIM paths come from the standard — the only names SIMQX inherits, and it inherits them from a specification rather than from an implementation |
 | `simqx/platform/audit`, `simqx/api/audit.py` | Authored fresh | `docs/requirements/p1-identity.md` §7 — the two-plane design and the counts-only rule are carried as requirements; the queryable table replaces the inherited log-file-only trail |
+| `simqx/core/valkey.py`, `core/http.py` | Authored fresh | `docs/requirements/p2-platform.md` §2–3 (shared state, notification) and P0 §4 (one HTTP client) |
+| `simqx/core/security/netloc.py`  | Authored fresh   | `docs/requirements/p2-platform.md` §4 invariant 6 — endpoint-locality classification stated as behaviour: parser agreement, embedded-address unwrapping, all-addresses-non-global, refuse-on-failure |
+| `simqx/platform/tasks`, `simqx/worker.py` | Authored fresh | `docs/requirements/p2-platform.md` §3 — the queue and its declaration convention. The broker is `taskiq-redis`, a third-party package; nothing of the inherited scheduler is carried |
+| `simqx/platform/events`, `simqx/api/webhooks.py` | Authored fresh | `docs/requirements/p2-platform.md` §7 — catalog, sanitizing envelope, filtered and targeted webhooks. P1's audit catalog moved here rather than being duplicated; it was authored fresh and stays so |
 | `migrations`                     | Authored fresh   | P1 spec data model                             |
 | CI gates (`scripts/`)            | Authored fresh   | P1 spec §CI, P8 spec D7                        |
 
@@ -34,7 +38,7 @@ written, not after. Sub-projects P2–P8 fill these in as they land.
 
 | Subsystem                            | Planned origin   | Notes                                                                                       |
 | ------------------------------------ | ---------------- | ------------------------------------------------------------------------------------------- |
-| `platform/storage`, `realtime`, `tasks`, `events`, `observability` | Authored fresh | Inherited equivalents are Open WebUI-derived                                    |
+| `platform/storage`, `realtime`, `observability` | Authored fresh | Inherited equivalents are Open WebUI-derived. `tasks` and `events` have landed and moved to the table above |
 | `platform/privacy` (POPIA redaction) | Refactored (owner) | SIM `backend/sim/utils/redact.py`, `routers/redaction.py` and their test suites — behaviour-preserving, incl. the SA gazetteer and stream-restore semantics |
 | `platform/graph` (projector, queries) | Authored fresh (projector) / Refactored (owner) (query contracts) | SIM `backend/sim/graph/*` supplies the query shapes; the outbox projector is new machinery |
 | `platform/inference`, `dispatch`, `hooks`, `tools`, `images` | Authored fresh | Replaces Open WebUI-derived provider routers, middleware and the `exec()` plugin loader |

@@ -57,6 +57,18 @@ there is no shared queue, so background work runs in the process that queued it 
 a crash loses it; that is why more than one worker without Valkey is refused
 outright.
 
+The database-backed tests need a real PostgreSQL. They start one through Docker by
+default; where there is no daemon — a sandbox, a CI runner that provides the database as
+a service, a machine that already runs one — point them at it instead:
+
+```bash
+SIMQX_TEST_DATABASE_URL='postgresql+psycopg://simqx@127.0.0.1:5432/simqx_test' uv run pytest
+```
+
+**Every table in that database is dropped between tests.** Give it one that exists for
+this and nothing else. Without either, those tests skip — which keeps an offline run fast,
+and is also how a suite comes to report itself green while proving nothing about the schema.
+
 Free-threading parity, which CI also runs:
 
 ```bash

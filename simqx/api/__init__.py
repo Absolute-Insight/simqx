@@ -12,13 +12,14 @@ from simqx.api.audit import audit_router
 from simqx.api.auth import auth_router
 from simqx.api.health import health_router
 from simqx.api.scim import scim_router
+from simqx.api.webhooks import webhooks_router
 
 API_PREFIX = '/api/v1'
 
 #: SCIM lives outside the versioned prefix: its paths come from RFC 7644, and a
 #: provisioning system is a client that cannot be changed to suit our layout.
 ROUTERS: tuple[ControllerRouterHandler, ...] = (
-    Router(path=API_PREFIX, route_handlers=[health_router, auth_router, audit_router]),
+    Router(path=API_PREFIX, route_handlers=[health_router, auth_router, audit_router, webhooks_router]),
     scim_router,
 )
 
