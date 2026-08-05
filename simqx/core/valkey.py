@@ -60,6 +60,26 @@ def create_client(env: Env) -> valkey_async.Valkey | None:
         raise ValidationFailedError(f'{ENV_PREFIX}VALKEY_URL is not a usable Valkey URL: {exc}') from exc
 
 
+def resp_url(url: str) -> str:
+    """The same endpoint, spelled for a client that only knows the `redis://` schemes.
+
+    Not cosmetic. The queue tier is built on `taskiq-redis`, which is built on
+    redis-py, and redis-py refuses a `valkey://` URL outright rather than treating it
+    as an alias — the mirror image of valkey-py, which accepts both. So one setting
+    holds the spelling this product uses and this translates it at the one boundary
+    that needs the other, instead of asking operators to configure two URLs for one
+    server.
+    """
+    for valkey_scheme, redis_scheme in (('valkeys://', 'rediss://'), ('valkey://', 'redis://')):
+        if url.startswith(valkey_scheme):
+            return redis_scheme + url[len(valkey_scheme) :]
+
+    if url.startswith(('redis://', 'rediss://', 'unix://')):
+        return url
+
+    raise ValidationFailedError(f'{ENV_PREFIX}VALKEY_URL has a scheme no client here can use: {url.split(":")[0]}')
+
+
 async def ping(client: valkey_async.Valkey) -> bool:
     """Whether the store answers. A cause for readiness, not an exception to catch.
 
@@ -187,4 +207,4 @@ class Subscriber:
             self._pubsub = None
 
 
-__all__ = ['MAX_CONNECTIONS', 'NOTIFICATION', 'Publisher', 'Subscriber', 'create_client', 'ping']
+__all__ = ['MAX_CONNECTIONS', 'NOTIFICATION', 'Publisher', 'Subscriber', 'create_client', 'ping', 'resp_url']

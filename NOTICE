@@ -19,10 +19,15 @@ See ENGINEERING.md §3 for the tier policy.
 The following third-party components are installed, with their licences as
 resolved from package metadata:
 
+- aiohappyeyeballs — Python Software Foundation License
+- aiohttp — Apache-2.0 AND MIT
+- aiosignal — Apache Software License
 - alembic — MIT
+- annotated-types — MIT
 - anyio — MIT
 - argon2-cffi — MIT
 - argon2-cffi-bindings — MIT
+- attrs — MIT
 - certifi — Mozilla Public License 2.0 (MPL 2.0)
 - cffi — MIT-0
 - charset-normalizer — MIT
@@ -33,6 +38,7 @@ resolved from package metadata:
 - EditorConfig — Python Software Foundation License
 - Faker — MIT License
 - fakeredis — BSD-3-Clause
+- frozenlist — Apache-2.0
 - granian — BSD License
 - greenlet — MIT AND PSF-2.0
 - h11 — MIT License
@@ -55,10 +61,14 @@ resolved from package metadata:
 - packaging — Apache-2.0 OR BSD-2-Clause
 - pluggy — MIT License
 - polyfactory — MIT License
+- propcache — Apache Software License
 - psycopg — LGPL-3.0-only
 - psycopg-binary — LGPL-3.0-only
 - psycopg-pool — LGPL-3.0-only
 - pycparser — BSD-3-Clause
+- pycron — MIT License
+- pydantic — MIT
+- pydantic_core — MIT
 - Pygments — BSD-2-Clause
 - PyJWT — MIT
 - pytest — MIT
@@ -74,7 +84,11 @@ resolved from package metadata:
 - sortedcontainers — Apache Software License
 - SQLAlchemy — MIT
 - structlog — MIT OR Apache-2.0
+- taskiq — MIT
+- taskiq-dependencies — MIT License
+- taskiq-redis — MIT
 - testcontainers — Apache-2.0
+- typing-inspection — MIT
 - typing_extensions — PSF-2.0
 - urllib3 — MIT
 - uvicorn — BSD-3-Clause
@@ -83,6 +97,7 @@ resolved from package metadata:
 - watchfiles — MIT License
 - websockets — BSD-3-Clause
 - wrapt — BSD-2-Clause
+- yarl — Apache-2.0
 
 <!-- END GENERATED ATTRIBUTIONS -->
 

@@ -155,6 +155,8 @@ Approving this plan approves these. Each is reversible at the cost named.
 | E11 | **The ml-worker ships in this repository** with its own entrypoint and dependency group, and the boundary becomes a seventh programme gate. | Spec D4 puts it in the same repo; a convention that the web package must not import the ml stack is worth nothing unless CI fails on it. | `/gates` and `CLAUDE.md` say seven, not six. |
 | E12 | **The shared-state store is Valkey, not Redis** — `valkey-py` as the client, `SIMQX_VALKEY_URL` as the setting, a `redis://` URL still accepted because the protocol is identical. | Redis left BSD in 2024 and current Redis is AGPL, the tier §3 prohibits in-process. A server reached over a socket is not linked code, so an AGPL server is *permissible* under P0 §3.5 — but shipping one inside a proprietary product's deployment profiles is an argument this project gains nothing from having, and Valkey is BSD-3 under the Linux Foundation with the same wire protocol. `valkey-py` is also pure Python, so it installs on 3.14t; a Rust-backed client would repeat the `psycopg-binary` problem that already shapes the dependency groups. | Substituting the client back is a one-module change, since everything above it speaks RESP either way. |
 
+| E13 | **The queue is `taskiq-redis`, which brings redis-py alongside valkey-py.** First-party code keeps using valkey-py; the broker is a third-party implementation speaking RESP to the same Valkey server. | No `taskiq-valkey` exists, and `taskiq-redis` requires `redis>=8`. The alternatives were reimplementing consumer groups, acknowledgement and redelivery (not a P2 deliverable), or moving first-party code onto redis-py and undoing E12. Both clients are MIT and pure Python, so the cost is image size, not licence or free-threading risk. | Swap the broker, or write one, whenever a Valkey-native taskiq broker exists. |
+
 > **E12 leaves approved documents behind.** The P0 foundation design (§5.5), the
 > P1 and P2 specs, and the programme plan all say "Redis", and they are approved
 > artifacts this plan does not rewrite. Read them as naming the RESP-compatible
@@ -209,20 +211,36 @@ Approving this plan approves these. Each is reversible at the cost named.
 
 ### Task 2.2: Taskiq tier — broker, app factory, io-worker entrypoint
 
+**Status: done.**
+
 **Files:**
 
-- Create: `simqx/platform/tasks/__init__.py`, `simqx/platform/tasks/broker.py` (Valkey broker + result backend via the RESP-speaking `taskiq-redis`, in-memory broker for tests), `simqx/platform/tasks/declare.py` (per-domain typed task declaration convention; a task declares its name, payload struct and retry policy), `simqx/worker.py` (io-worker entrypoint; same image as web)
-- Modify: `simqx/core/container.py` (`broker` cached property; startup/shutdown), `README.md` (how to run an io-worker)
-- Test: `tests/platform/tasks/test_broker.py`, `test_declare.py`
-- Dependencies: `taskiq`, `taskiq-redis` (both MIT).
+- Create: `simqx/platform/tasks/__init__.py`, `simqx/platform/tasks/broker.py` (stream-backed broker with a consumer group so a killed worker's message is redeliverable, in-process broker when there is no shared store, retry middleware, queue and group named for this product rather than the library default), `simqx/platform/tasks/declare.py` (dotted-name validation, msgspec payload as the contract, retry policy per task, undeclared names unreachable), `simqx/worker.py` (io-worker entrypoint with startup and shutdown events)
+- Modify: `simqx/core/valkey.py` (`resp_url`), `simqx/core/container.py` (`broker`, `tasks`), `scripts/licence_gate.py` (read a licence from the file a distribution ships when its metadata states none), `README.md`
+- Test: `tests/platform/tasks/test_broker.py`, `test_declare.py` (26 tests), plus two in `tests/gates/test_gates.py` for the licence fallback
+- Dependencies: `taskiq`, `taskiq-redis` (both MIT) — see E13.
 
 **Interfaces:**
 
-- Produces: `build_broker(env) -> AsyncBroker`, `task(name, *, retries=…)` decorator returning a typed sendable, `Container.broker`.
+- Produces: `build_broker(env) -> AsyncBroker`, `TaskRegistry.declare(name, payload, handler, *, retries)` returning a `DeclaredTask` with `.send(payload)`, `TaskRegistry.get(name)` / `.names`, `Container.broker`, `Container.tasks`, and `taskiq worker simqx.worker:broker`.
 
-- [ ] Step 1 (TDD cycle): a declared task round-trips through the in-memory broker; an undeclared name cannot be sent (the payload type is the contract).
-- [ ] Step 2 (TDD cycle): the io-worker entrypoint builds a container, runs `start()`, and consumes; killing it mid-task leaves the task redeliverable.
-- [ ] Step 3: assert no module-global broker — two containers in one process hold independent brokers (§4). Commit.
+- [x] Step 1 (TDD cycle): a declared task round-trips through the in-memory broker; an undeclared name cannot be sent (the payload type is the contract). Also: a name cannot be declared twice, a name must be dotted and lower case, a wrong payload type is refused *before* anything is queued, and the payload travels as builtins rather than as a pickled object (§2).
+- [x] Step 2 (TDD cycle): the io-worker entrypoint builds a container and runs `start()`. **Redelivery is a property of the broker, not of our code**, so it is asserted by pinning the choice — a stream broker with a consumer group and an idle timeout — rather than by killing a worker in a unit test. The kill-and-recover run belongs to Task 2.16's verification against a real deployment, where it means something.
+- [x] Step 3: assert no module-global broker — two brokers built in one process are independent (§4). The one module-level broker is `simqx.worker:broker`, which exists because a CLI needs an importable object, exactly as `simqx.core.app:app` does for the ASGI server.
+
+**What the work changed about the plan:**
+
+- **The scheme translation moved here, and is needed after all.** Task 2.1 found that
+  valkey-py accepts `redis://` natively, so no normalisation was needed for our own
+  client. redis-py is the mirror image: it *refuses* `valkey://` outright, and the
+  broker is built on it. So `resp_url` translates at that one boundary, rather than
+  asking an operator to configure two URLs for one server.
+- **A licence gate change, with its reason.** `taskiq-dependencies` publishes no
+  licence expression and no Trove classifier, and ships an MIT licence file in its
+  `dist-info`. The gate now reads that file as a last resort. The alternative was a
+  hand-maintained table of package names in the script — which is the drift the gate
+  exists to prevent, since a name in a table keeps asserting a licence long after the
+  version it was checked against.
 
 ### Task 2.3: Event catalog, sanitizing envelope, publisher, sinks
 

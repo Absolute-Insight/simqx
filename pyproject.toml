@@ -32,6 +32,12 @@ dependencies = [
     # exists to stop exactly this kind of dead weight, so it is re-declared by the
     # commit that first imports it rather than exempted there.
     'structlog>=25.5',
+    # The queue. `taskiq-redis` is the name of the package, not a statement about
+    # the server: it speaks RESP, which Valkey serves. It brings redis-py, so the
+    # image carries two pure-Python clients — the alternative was reimplementing
+    # consumer groups and redelivery, which is not a P2 deliverable.
+    'taskiq>=0.12',
+    'taskiq-redis>=1.2',
     'pyjwt>=2.11',
     'cryptography>=46.0',
 ]

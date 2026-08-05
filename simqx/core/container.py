@@ -12,6 +12,7 @@ from functools import cached_property
 import httpx
 import valkey.asyncio as valkey_async
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+from taskiq import AsyncBroker
 
 from simqx.core.config.keys import build_registry
 from simqx.core.config.registry import Registry
@@ -33,6 +34,8 @@ from simqx.platform.identity.services.auth import AuthService
 from simqx.platform.identity.services.bootstrap import BootstrapService
 from simqx.platform.identity.services.groups import GroupService
 from simqx.platform.identity.services.oidc import OidcService
+from simqx.platform.tasks.broker import build_broker
+from simqx.platform.tasks.declare import TaskRegistry
 
 #: The session lifetime used before the configuration store can be consulted. The
 #: token service needs a value at construction, and configuration is a database read;
@@ -65,6 +68,18 @@ class Container:
     def endpoints(self) -> Classifier:
         """Endpoint locality, cached per host — shared so the cache is worth having."""
         return Classifier()
+
+    @cached_property
+    def broker(self) -> AsyncBroker:
+        """The queue. Stream-backed with a shared store, in-process without one."""
+        return build_broker(self.env)
+
+    @cached_property
+    def tasks(self) -> TaskRegistry:
+        """Every declared task. Domains declare into this as they arrive; empty in P2's
+        first tasks, and the outbox relay and scheduled sweeps are its first customers.
+        """
+        return TaskRegistry(self.broker)
 
     @cached_property
     def publisher(self) -> Publisher | None:

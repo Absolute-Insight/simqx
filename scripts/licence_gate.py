@@ -82,39 +82,65 @@ def evaluate(licences: dict[str, str]) -> Result:
     return result
 
 
-def installed_licences() -> dict[str, str]:
-    """Licence per installed distribution, from resolved metadata.
+#: Conventional names for the licence text a wheel ships in its `dist-info`. Read
+#: only when the metadata fields say nothing at all.
+_LICENCE_FILES: Final = ('LICENSE', 'LICENCE', 'LICENSE.txt', 'LICENCE.txt', 'COPYING', 'COPYING.txt')
+
+
+def licence_of(distribution: md.Distribution) -> str:
+    """The licence this distribution states, in the order of decreasing directness.
 
     Metadata is inconsistent across the ecosystem: some distributions state a licence
     expression, others only a Trove classifier, others put the whole licence text in
-    the field. All three are handled, and the classifier is preferred when the field
-    is a wall of text.
+    the field — and some state nothing at all while shipping the licence file beside
+    the metadata. `taskiq-dependencies` is the real example of the last case.
+
+    The shipped file is a last resort rather than a first choice, and it is still
+    evidence from the installed distribution. The alternative would be a table of
+    package names and licences maintained by hand in this script, which is precisely
+    the drift the gate exists to prevent: a name in a table keeps asserting a licence
+    long after the version it was checked against.
     """
+    expression = (distribution.metadata.get('License-Expression') or '').strip()
+    if expression:
+        return expression
+
+    classifiers = [
+        value.split('::')[-1].strip()
+        for value in distribution.metadata.get_all('Classifier') or []
+        if value.startswith('License ::')
+    ]
+    if classifiers:
+        return ' / '.join(classifiers)
+
+    field_value = (distribution.metadata.get('License') or '').strip()
+    if field_value:
+        # A licence field containing the full text is useless for display; keep the
+        # first line, which is conventionally the name.
+        return field_value.splitlines()[0][:120]
+
+    declared_files = [entry.strip() for entry in distribution.metadata.get_all('License-File') or []]
+    for candidate in (*declared_files, *_LICENCE_FILES):
+        for relative in (candidate, f'licenses/{candidate}'):
+            try:
+                text = distribution.read_text(relative)
+            except OSError, ValueError:
+                continue
+            if text and (first := next((line.strip() for line in text.splitlines() if line.strip()), '')):
+                return first[:120]
+
+    return ''
+
+
+def installed_licences() -> dict[str, str]:
+    """Licence per installed distribution, from what that distribution states."""
     licences: dict[str, str] = {}
 
     for distribution in md.distributions():
         name = distribution.metadata['Name']
         if not name or name == 'simqx':
             continue
-
-        classifiers = [
-            value.split('::')[-1].strip()
-            for value in distribution.metadata.get_all('Classifier') or []
-            if value.startswith('License ::')
-        ]
-        expression = (distribution.metadata.get('License-Expression') or '').strip()
-        field_value = (distribution.metadata.get('License') or '').strip()
-
-        if expression:
-            licences[name] = expression
-        elif classifiers:
-            licences[name] = ' / '.join(classifiers)
-        elif field_value:
-            # A licence field containing the full text is useless for display; keep the
-            # first line, which is conventionally the name.
-            licences[name] = field_value.splitlines()[0][:120]
-        else:
-            licences[name] = ''
+        licences[name] = licence_of(distribution)
 
     return licences
 

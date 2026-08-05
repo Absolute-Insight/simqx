@@ -15,9 +15,12 @@ authentication, SCIM provisioning, permission resolution, the platform access-gr
 a queryable audit trail. Evidence for every exit check is in
 [`docs/verification/p1.md`](docs/verification/p1.md).
 
-Next is **P2 — Platform services**. See [`docs/plans/`](docs/plans/) for the programme plan and
-[`docs/specs/`](docs/specs/) for the design of each sub-project; P2 opens by expanding its spec
-into a per-task plan.
+**P2 — Platform services is in progress**, against
+[its per-task plan](docs/plans/2026-08-04-simqx-p2-platform-services-plan.md). Landed so far: the
+shared-state client with cross-worker configuration invalidation, one outbound HTTP client, the
+endpoint-locality classifier the force-local policies will stand on, and the task tier (broker,
+declaration registry, io-worker entrypoint). See [`docs/plans/`](docs/plans/) for the programme
+plan and [`docs/specs/`](docs/specs/) for the design of each sub-project.
 
 ## Architecture in one paragraph
 
@@ -44,7 +47,15 @@ uv run pytest                            # test suite
 uv run pytest -m 'not postgres'          # skip tests needing a live database
 uv run ruff format . && uv run ruff check .
 uv run granian --interface asgi simqx.core.app:app --reload   # dev server
+uv run taskiq worker simqx.worker:broker                      # io-worker
 ```
+
+The io-worker runs from the same image as the web process and consumes the same
+queue: orchestration work — webhook delivery, the outbox relay, scheduled sweeps —
+and never CPU-bound work, which belongs to the ml-worker. Without `SIMQX_VALKEY_URL`
+there is no shared queue, so background work runs in the process that queued it and
+a crash loses it; that is why more than one worker without Valkey is refused
+outright.
 
 Free-threading parity, which CI also runs:
 
@@ -59,7 +70,8 @@ environment in `.venv-ft/` and skips the database-backed tests, which need the
 driver the free-threaded build cannot install. The GIL build is the blocking gate;
 this one proves the pure-Python code is free-threading-safe, and
 `tests/core/test_free_threading.py` fails if any dependency other than the ones
-already recorded re-enables the GIL.
+already recorded re-enables the GIL — and asserts the GIL is genuinely still off,
+which is why that environment builds SQLAlchemy without its C extensions.
 
 ## Gates
 
@@ -67,7 +79,7 @@ CI enforces the rules in [`ENGINEERING.md`](ENGINEERING.md); each gate is also
 runnable on its own, and each has a test proving it fails on a planted violation:
 
 ```bash
-uv run python scripts/check-heads.py        # exactly one migration head
+uv run python scripts/check_heads.py        # exactly one migration head
 uv run python scripts/no_exec_gate.py       # no dynamic execution of runtime code
 uv run python scripts/naming_gate.py        # no inherited branding on the product
 uv run python scripts/zero_import_gate.py   # no unimported dependencies

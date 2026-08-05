@@ -165,6 +165,42 @@ def test_licence_gate_fails_on_an_unclassifiable_licence() -> None:
     assert result.ok is False
 
 
+def test_a_licence_stated_only_in_a_shipped_file_is_still_read(tmp_path: Path) -> None:
+    """Some distributions state no licence in metadata at all, and ship the text.
+
+    `taskiq-dependencies` is the real case: no licence expression, no Trove
+    classifier, an MIT licence file in its `dist-info`. Failing on it would be
+    correct-by-default and useless — the licence is right there, published with the
+    distribution — so the last resort is to read what was installed rather than to
+    keep a table of names in this script, which is the drift the gate exists to
+    prevent.
+    """
+    from importlib.metadata import PathDistribution
+
+    from scripts.licence_gate import licence_of
+
+    dist_info = tmp_path / 'mystery-1.0.dist-info'
+    dist_info.mkdir()
+    (dist_info / 'METADATA').write_text('Metadata-Version: 2.1\nName: mystery\nVersion: 1.0\n', encoding='utf-8')
+    (dist_info / 'LICENSE').write_text('MIT License\n\nCopyright (c) 2026 Someone\n', encoding='utf-8')
+
+    assert licence_of(PathDistribution(dist_info)) == 'MIT License'
+
+
+def test_a_distribution_stating_no_licence_anywhere_stays_unclassified(tmp_path: Path) -> None:
+    """The fallback must not become a way to pass with no evidence."""
+    from importlib.metadata import PathDistribution
+
+    from scripts.licence_gate import classify, licence_of
+
+    dist_info = tmp_path / 'silent-1.0.dist-info'
+    dist_info.mkdir()
+    (dist_info / 'METADATA').write_text('Metadata-Version: 2.1\nName: silent\nVersion: 1.0\n', encoding='utf-8')
+
+    assert licence_of(PathDistribution(dist_info)) == ''
+    assert classify(licence_of(PathDistribution(dist_info))) is None
+
+
 def test_notice_matches_what_is_installed() -> None:
     """Attribution is regenerated from resolved metadata, so it cannot drift.
 
