@@ -91,7 +91,7 @@ CI enforces the rules in [`ENGINEERING.md`](ENGINEERING.md); each gate is also
 runnable on its own, and each has a test proving it fails on a planted violation:
 
 ```bash
-uv run python scripts/check_heads.py        # exactly one migration head
+uv run python scripts/check-heads.py        # exactly one migration head
 uv run python scripts/no_exec_gate.py       # no dynamic execution of runtime code
 uv run python scripts/naming_gate.py        # no inherited branding on the product
 uv run python scripts/zero_import_gate.py   # no unimported dependencies
