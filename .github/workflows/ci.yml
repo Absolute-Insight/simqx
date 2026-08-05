@@ -127,11 +127,19 @@ jobs:
       - name: Concurrent upgrade to head
         env:
           DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/simqx
+        # gather() must be built inside the running loop. Evaluated as an argument
+        # to asyncio.run() it calls get_event_loop() with no loop running, which
+        # 3.14 raises on instead of implicitly creating one — so this step failed
+        # before it opened a single connection and the advisory lock was never
+        # actually exercised.
         run: |
           uv run python -c "
           import asyncio, os
           from simqx.core.migrate import upgrade_to_head
-          url = os.environ['DATABASE_URL']
-          asyncio.run(asyncio.wait_for(asyncio.gather(upgrade_to_head(url), upgrade_to_head(url)), 120))
-          print('both upgraders completed')
+          async def main():
+              url = os.environ['DATABASE_URL']
+              async with asyncio.timeout(120):
+                  await asyncio.gather(upgrade_to_head(url), upgrade_to_head(url))
+              print('both upgraders completed')
+          asyncio.run(main())
           "

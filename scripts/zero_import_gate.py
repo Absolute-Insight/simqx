@@ -37,6 +37,7 @@ IMPORT_NAMES: Final = {
 #: reason. Kept short on purpose: every entry is an exception being argued for.
 JUSTIFIED_WITHOUT_IMPORT: Final = {
     'granian': 'the ASGI server; it imports us, not the reverse',
+    'psycopg': 'SQLAlchemy loads it from the driver name in simqx/core/db.py, never as an import',
 }
 
 _REQUIREMENT = re.compile(r'^([A-Za-z0-9._-]+)')

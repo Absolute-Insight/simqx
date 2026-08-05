@@ -87,7 +87,10 @@ def ruff(root: Path) -> list[str] | None:
 
 def run(command: list[str], root: Path) -> tuple[int, str]:
     try:
-        finished = subprocess.run(
+        # S603: `command` is assembled in this file from repo-local paths — the
+        # project interpreter, ruff, and the gate scripts under scripts/. Nothing
+        # from the hook payload reaches it, and shell=False throughout.
+        finished = subprocess.run(  # noqa: S603
             command,
             cwd=root,
             timeout=TIMEOUT_SECONDS,
@@ -95,7 +98,9 @@ def run(command: list[str], root: Path) -> tuple[int, str]:
             text=True,
             check=False,
         )
-    except (OSError, subprocess.TimeoutExpired):
+    except OSError:
+        return 0, ''
+    except subprocess.TimeoutExpired:
         return 0, ''
     return finished.returncode, (finished.stdout or '') + (finished.stderr or '')
 
@@ -103,7 +108,13 @@ def run(command: list[str], root: Path) -> tuple[int, str]:
 def main() -> int:
     try:
         payload = json.load(sys.stdin)
-    except (json.JSONDecodeError, ValueError):
+    # One exception name per clause, deliberately. These hooks run under the
+    # interpreter on PATH — 3.12 on Ubuntu 24.04, including every cloud session —
+    # while ruff formats against requires-python = '>=3.14' and rewrites a
+    # parenthesised tuple into the PEP 758 form, which is a SyntaxError there. A
+    # hook that will not parse fails open and silently stops checking anything.
+    # json.JSONDecodeError subclasses ValueError, so this is the same catch.
+    except ValueError:
         return 0
     if not isinstance(payload, dict):
         return 0

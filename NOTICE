@@ -19,7 +19,6 @@ See ENGINEERING.md §3 for the tier policy.
 The following third-party components are installed, with their licences as
 resolved from package metadata:
 
-- advanced_alchemy — MIT License
 - alembic — MIT
 - anyio — MIT
 - argon2-cffi — MIT

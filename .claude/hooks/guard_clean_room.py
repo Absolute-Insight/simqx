@@ -112,7 +112,13 @@ def emit(decision: str, reason: str) -> None:
 def main() -> int:
     try:
         payload = json.load(sys.stdin)
-    except (json.JSONDecodeError, ValueError):
+    # One exception name per clause, deliberately. This hook runs under the
+    # interpreter on PATH — 3.12 on Ubuntu 24.04, including every cloud session —
+    # while ruff formats against requires-python = '>=3.14' and rewrites a
+    # parenthesised tuple into the PEP 758 form, which is a SyntaxError there. A
+    # guard that will not parse fails open and stops protecting §1 silently.
+    # json.JSONDecodeError subclasses ValueError, so this is the same catch.
+    except ValueError:
         return 0
     if not isinstance(payload, dict):
         return 0

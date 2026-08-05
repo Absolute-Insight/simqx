@@ -6,7 +6,14 @@ symptom arrives later and further away: a deployment that migrates to one head a
 silently lacks the other lineage's tables. Cheap to check, expensive to discover.
 
 Run before and after adding a migration; CI runs it on every change.
+
+N999: the hyphen makes this file un-importable, which is what the rule objects to.
+It is a command, invoked by path from CI, the README and the gates skill, and
+nothing imports it — `current_heads()` is what the suite exercises directly, in
+tests/core/test_migrate.py. Renaming it would break four documented commands and
+edit two historical records for no behavioural gain.
 """
+# ruff: noqa: N999
 
 import sys
 

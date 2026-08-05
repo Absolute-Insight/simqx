@@ -12,7 +12,6 @@ dependencies = [
     'msgspec>=0.20',
     'sqlalchemy[asyncio]>=2.0.44',
     'alembic>=1.18',
-    'advanced-alchemy>=1.9',
     'granian>=2.7',
     'httpx>=0.28',
     'argon2-cffi>=25.1',
@@ -23,7 +22,12 @@ dependencies = [
     # Deployments install the `binary` extra (or link system libpq); the
     # free-threading CI job installs neither and runs the non-database suite.
     'psycopg[pool]>=3.3',
-    'redis>=7.1',
+    # advanced-alchemy and redis are deliberately absent, though the programme plan
+    # declares both at bootstrap. Nothing imports either yet: simqx/core/db.py
+    # hand-rolls the engine, session factory and UUIDv7 mixin that advanced-alchemy
+    # would supply, and the config store's pub/sub invalidation is not built. The
+    # zero-import gate exists to stop exactly this kind of dead weight, so each is
+    # re-declared by the commit that first imports it rather than exempted here.
     'structlog>=25.5',
     'pyjwt>=2.11',
     'cryptography>=46.0',

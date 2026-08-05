@@ -3,21 +3,6 @@ revision = 3
 requires-python = ">=3.14"
 
 [[package]]
-name = "advanced-alchemy"
-version = "1.11.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "alembic" },
-    { name = "greenlet" },
-    { name = "sqlalchemy" },
-    { name = "typing-extensions" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/54/6d/1e3299a213281454d5b7e4e9242fda255a5d82947b7befdeaf361f398eb2/advanced_alchemy-1.11.0.tar.gz", hash = "sha256:3e42d854b9be6ee37867c490c74d0fdb3894b13e009f5b515e8c24d113011e08", size = 1260879, upload-time = "2026-05-31T18:14:26.664Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/db/1d/fdeb83451261ff933fbea56cae9769c8a3d4908a8d6c4983f1346817fcab/advanced_alchemy-1.11.0-py3-none-any.whl", hash = "sha256:5e9d92e3df5c073565c06f0a401f4b3c24ed1a450834b8dd467239136cd86b5c", size = 342338, upload-time = "2026-05-31T18:14:24.718Z" },
-]
-
-[[package]]
 name = "alembic"
 version = "1.18.5"
 source = { registry = "https://pypi.org/simple" }
@@ -992,7 +977,6 @@ name = "simqx"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "advanced-alchemy" },
     { name = "alembic" },
     { name = "argon2-cffi" },
     { name = "cryptography" },
@@ -1002,7 +986,6 @@ dependencies = [
     { name = "msgspec" },
     { name = "psycopg", extra = ["pool"] },
     { name = "pyjwt" },
-    { name = "redis" },
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "structlog" },
 ]
@@ -1031,7 +1014,6 @@ ft = [
 
 [package.metadata]
 requires-dist = [
-    { name = "advanced-alchemy", specifier = ">=1.9" },
     { name = "alembic", specifier = ">=1.18" },
     { name = "argon2-cffi", specifier = ">=25.1" },
     { name = "cryptography", specifier = ">=46.0" },
@@ -1042,7 +1024,6 @@ requires-dist = [
     { name = "psycopg", extras = ["binary"], marker = "extra == 'binary'", specifier = ">=3.3" },
     { name = "psycopg", extras = ["pool"], specifier = ">=3.3" },
     { name = "pyjwt", specifier = ">=2.11" },
-    { name = "redis", specifier = ">=7.1" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.44" },
     { name = "structlog", specifier = ">=25.5" },
 ]
