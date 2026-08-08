@@ -2,7 +2,7 @@
 
 Proprietary Python backend. Python 3.14, Litestar + msgspec on Granian, async
 SQLAlchemy, Alembic, uv.
-93 Python modules; no frontend yet (`web/` is planned, not present).
+62 modules under `simqx/`, 52 test modules; no frontend yet (`web/` is planned, not present).
 
 ```
 simqx/core/       app, container, db, env, errors, logging, migrate, config/, security/

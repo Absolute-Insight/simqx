@@ -9,6 +9,7 @@ if it is not safe to log, it is not safe to render.
 
 import logging
 import sys
+from collections.abc import MutableMapping
 from typing import Any, Final
 
 import structlog
@@ -35,7 +36,7 @@ SENSITIVE_KEYS: Final = frozenset(
 _REDACTED: Final = '<redacted>'
 
 
-def _redact_sensitive(_: Any, __: str, event_dict: dict[str, Any]) -> dict[str, Any]:
+def _redact_sensitive(_: Any, __: str, event_dict: MutableMapping[str, Any]) -> MutableMapping[str, Any]:
     """Strip values whose key names or suffixes mark them as secrets.
 
     Name-based rather than value-based: a processor cannot recognise a token by

@@ -14,7 +14,7 @@ import uuid
 from collections.abc import Iterable
 from typing import Any, Final
 
-from sqlalchemy import DateTime, MetaData, func
+from sqlalchemy import DateTime, MetaData, Table, func
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.ext.asyncio import (
     AsyncAttrs,
@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, class_mapper, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, Mapper, class_mapper, mapped_column
 
 from simqx.core.errors import ValidationFailedError
 
@@ -172,18 +172,23 @@ def foreign_keys_without_relationships(classes: Iterable[type] | None = None) ->
     """
     offenders: list[str] = []
     for klass in _mapped_classes(classes):
-        mapper = class_mapper(klass)
+        mapper: Mapper[Any] = class_mapper(klass)
+        table = mapper.local_table
+        # `local_table` is a FromClause in general; only a Table carries the name this
+        # reports, and a mapping onto anything else has no foreign keys to check.
+        if not isinstance(table, Table):
+            continue
         related_columns = {
             column for rel in mapper.relationships for column in (*rel.local_columns, *(rel.remote_side or ()))
         }
-        for column in mapper.local_table.columns if mapper.local_table is not None else ():
+        for column in table.columns:
             if not column.foreign_keys:
                 continue
             if column in related_columns:
                 continue
             if any(column in rel.local_columns for rel in mapper.relationships):
                 continue
-            offenders.append(f'{mapper.local_table.name}.{column.name}')
+            offenders.append(f'{table.name}.{column.name}')
     return sorted(offenders)
 
 
@@ -196,7 +201,7 @@ def foreign_keys_without_ondelete(classes: Iterable[type] | None = None) -> list
     offenders: list[str] = []
     for klass in _mapped_classes(classes):
         table = class_mapper(klass).local_table
-        if table is None:
+        if not isinstance(table, Table):
             continue
         for column in table.columns:
             for fk in column.foreign_keys:

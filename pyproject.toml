@@ -55,6 +55,10 @@ ft = ['pytest>=9.0', 'pytest-asyncio>=1.3', 'coverage>=7.12', 'fakeredis[valkey]
 dev = [
     { include-group = 'ft' },
     'ruff>=0.15',
+    # Not in `ft`: mypy ships compiled (mypyc) wheels and publishes no cp314t build,
+    # and type checking is an interpreter-independent property anyway — the GIL job
+    # checks the types for both.
+    'mypy>=2.3',
     'psycopg[binary]>=3.3',
     'testcontainers[postgres]>=4.15',
 ]
@@ -127,6 +131,31 @@ ban-relative-imports = 'parents'
 known-first-party = ['simqx']
 
 # ---------------------------------------------------------------------------
+# Static types. Ruff owns style and the bug-class rules; it does not read
+# annotations. This codebase has been annotated since its first commit and until
+# now nothing checked those annotations were true — the same gap ENGINEERING.md
+# §3 objects to elsewhere: a rule that is not enforced is not a rule.
+# ---------------------------------------------------------------------------
+[tool.mypy]
+python_version = '3.14'
+files = ['simqx', 'scripts', 'tests']
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+warn_return_any = true
+no_implicit_reexport = true
+
+[[tool.mypy.overrides]]
+# Test functions receive fixtures by name and pytest supplies them. Annotating every
+# parameter restates a fixture signature at each call site and catches nothing, so the
+# two `disallow_*_defs` rules are off here. Every other check still applies: a test
+# asserting against an attribute that does not exist is exactly what this catches.
+module = 'tests.*'
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+
+# ---------------------------------------------------------------------------
 # Tests
 # ---------------------------------------------------------------------------
 [tool.pytest.ini_options]
@@ -143,6 +172,19 @@ markers = [
 [tool.coverage.run]
 source = ['simqx']
 branch = true
+
+[tool.coverage.report]
+# A floor, not a target. It sits just under the measured figure so a change that drops
+# coverage fails the build, while nobody is tempted to write a test for the number.
+fail_under = 90
+show_missing = true
+skip_covered = true
+exclude_also = [
+    'if TYPE_CHECKING:',
+    # A Protocol body is a signature, never executed.
+    '^\s*\.\.\.$',
+    'raise NotImplementedError',
+]
 
 [tool.uv]
 required-version = '>=0.11.7'

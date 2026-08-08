@@ -47,15 +47,25 @@ class Endpoint(Protocol):
     A protocol rather than the ORM row so the rules are testable without a database: they
     are the part that is easy to get wrong, and a rule that needs a schema to exercise is a
     rule nobody exercises.
+
+    Every member is read-only. Declared as plain attributes they would be mutable, and a
+    protocol with a mutable attribute excludes any frozen implementation — which is every
+    implementation here, since `EndpointSnapshot` is exactly the detached, frozen row this
+    describes. Delivery only ever reads these.
     """
 
-    id: uuid.UUID
-    label: str
-    url: str
-    patterns: tuple[str, ...]
-    account_ids: tuple[uuid.UUID, ...]
-    group_ids: tuple[uuid.UUID, ...]
-
+    @property
+    def id(self) -> uuid.UUID: ...
+    @property
+    def label(self) -> str: ...
+    @property
+    def url(self) -> str: ...
+    @property
+    def patterns(self) -> tuple[str, ...]: ...
+    @property
+    def account_ids(self) -> tuple[uuid.UUID, ...]: ...
+    @property
+    def group_ids(self) -> tuple[uuid.UUID, ...]: ...
     @property
     def is_targeted(self) -> bool: ...
 

@@ -31,7 +31,7 @@ BEARER_PREFIX = 'Bearer '
 
 
 def container_of(connection: ASGIConnection) -> Container:
-    container = connection.app.state.get('container')
+    container: Container | None = connection.app.state.get('container')
     if container is None:  # pragma: no cover — a misconfigured application
         raise RuntimeError('no container on application state; the app factory builds one')
     return container
@@ -49,7 +49,7 @@ def token_from(connection: ASGIConnection) -> str | None:
 
 async def resolve_account(connection: ASGIConnection) -> Account:
     """The caller, resolved once and cached on the connection scope."""
-    cached = connection.scope.get('simqx_account')  # type: ignore[typeddict-item]
+    cached = connection.scope.get('simqx_account')
     if cached is not None:
         return cached  # type: ignore[return-value]
 

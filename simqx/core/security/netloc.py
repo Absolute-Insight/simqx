@@ -85,7 +85,9 @@ def _default_resolve(host: str) -> Sequence[str]:
     Blocking, by nature. Callers reach it through a thread.
     """
     infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
-    return [info[4][0] for info in infos]
+    # sockaddr[0] is the address for both families — AF_INET is (host, port) and AF_INET6
+    # is (host, port, flowinfo, scope_id) — but the union types it `str | int`, so state it.
+    return [str(info[4][0]) for info in infos]
 
 
 def _hosts_from_parsers(url: str) -> tuple[set[str], str | None]:

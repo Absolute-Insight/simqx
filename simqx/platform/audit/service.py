@@ -17,9 +17,9 @@ import datetime as dt
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
-from sqlalchemy import delete, select
+from sqlalchemy import CursorResult, delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from simqx.core.logging import get_logger
@@ -146,7 +146,9 @@ class AuditService:
             result = await session.execute(delete(AuditEvent).where(AuditEvent.occurred_at < older_than))
             await session.commit()
 
-        removed = result.rowcount or 0
+        # `execute` is typed to return a plain Result; a DML statement always yields the
+        # cursor-backed subclass, and `rowcount` lives there.
+        removed = cast(CursorResult[Any], result).rowcount or 0
         logger.info('audit_pruned', removed=removed, older_than=older_than.isoformat())
         return removed
 

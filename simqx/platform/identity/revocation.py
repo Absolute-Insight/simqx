@@ -19,9 +19,9 @@ needs, since none of them know which tokens exist.
 import datetime as dt
 import uuid
 from collections.abc import Callable
-from typing import Final
+from typing import Any, Final, cast
 
-from sqlalchemy import select
+from sqlalchemy import CursorResult, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -119,7 +119,9 @@ class RevocationStore:
                 )
             )
             await session.commit()
-        return result.rowcount or 0
+        # `execute` is typed to return a plain Result; a DML statement always yields the
+        # cursor-backed subclass, and `rowcount` lives there.
+        return cast(CursorResult[Any], result).rowcount or 0
 
 
 __all__ = ['CACHE_TTL_SECONDS', 'RevocationStore']

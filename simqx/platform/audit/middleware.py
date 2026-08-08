@@ -62,7 +62,7 @@ def create_audit_middleware(app: ASGIApp) -> ASGIApp:
             return
 
         request_id = str(uuid.uuid7())
-        scope.setdefault('simqx_request_id', request_id)  # type: ignore[misc]
+        scope.setdefault('simqx_request_id', request_id)  # type: ignore[typeddict-item]
         status_holder: list[int] = []
 
         async def capture(message: Message) -> None:
