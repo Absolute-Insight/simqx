@@ -1,0 +1,64 @@
+use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+
+use crate::payload::{LicencePayload, SCHEMA_VERSION};
+
+pub const MAGIC: &[u8; 5] = b"SQXL1";
+const SIGNATURE_LEN: usize = 64;
+
+#[derive(Debug)]
+pub enum EnvelopeError {
+    BadMagic,
+    Truncated,
+    BadSignature,
+    BadJson(String),
+    UnsupportedSchema(u32),
+}
+
+/// Serialise and sign. The signature covers the exact stored bytes
+/// (magic ‖ length ‖ payload), so verification never re-canonicalises.
+pub fn encode(payload: &LicencePayload, key: &SigningKey) -> Vec<u8> {
+    let body = serde_json::to_vec(payload).expect("payload is always serialisable");
+    let mut file = Vec::with_capacity(MAGIC.len() + 4 + body.len() + SIGNATURE_LEN);
+    file.extend_from_slice(MAGIC);
+    file.extend_from_slice(&(body.len() as u32).to_le_bytes());
+    file.extend_from_slice(&body);
+    let signature = key.sign(&file);
+    file.extend_from_slice(&signature.to_bytes());
+    file
+}
+
+/// Verify fully offline against a baked-in public key (INV-5), then parse.
+pub fn decode_and_verify(file: &[u8], key: &VerifyingKey) -> Result<LicencePayload, EnvelopeError> {
+    if file.len() < MAGIC.len() + 4 {
+        return Err(if file.starts_with(&MAGIC[..file.len().min(MAGIC.len())]) {
+            EnvelopeError::Truncated
+        } else {
+            EnvelopeError::BadMagic
+        });
+    }
+    if &file[..MAGIC.len()] != MAGIC {
+        return Err(EnvelopeError::BadMagic);
+    }
+    let mut len_bytes = [0u8; 4];
+    len_bytes.copy_from_slice(&file[MAGIC.len()..MAGIC.len() + 4]);
+    let body_len = u32::from_le_bytes(len_bytes) as usize;
+
+    let signed_end = MAGIC.len() + 4 + body_len;
+    let total = signed_end + SIGNATURE_LEN;
+    if file.len() < total {
+        return Err(EnvelopeError::Truncated);
+    }
+
+    let mut sig_bytes = [0u8; SIGNATURE_LEN];
+    sig_bytes.copy_from_slice(&file[signed_end..total]);
+    let signature = Signature::from_bytes(&sig_bytes);
+    key.verify(&file[..signed_end], &signature)
+        .map_err(|_| EnvelopeError::BadSignature)?;
+
+    let payload: LicencePayload = serde_json::from_slice(&file[MAGIC.len() + 4..signed_end])
+        .map_err(|error| EnvelopeError::BadJson(error.to_string()))?;
+    if payload.schema_version != SCHEMA_VERSION {
+        return Err(EnvelopeError::UnsupportedSchema(payload.schema_version));
+    }
+    Ok(payload)
+}
