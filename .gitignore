@@ -50,3 +50,6 @@ patches/
 
 # Personal editor workspace. Commit one deliberately if the team agrees to share it
 simqx.code-workspace
+
+# Rust
+/target/
