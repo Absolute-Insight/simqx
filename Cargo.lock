@@ -271,6 +271,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "envelope"
+version = "0.1.0"
+dependencies = [
+ "ed25519-dalek",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "errno"
 version = "0.3.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -616,6 +625,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "ed25519-dalek",
+ "envelope",
  "hex",
  "serde",
  "serde_json",
@@ -712,6 +722,37 @@ name = "unicode-ident"
 version = "1.0.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
+
+[[package]]
+name = "update"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "clap",
+ "ed25519-dalek",
+ "envelope",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
+name = "update-signer"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "clap",
+ "ed25519-dalek",
+ "envelope",
+ "getrandom 0.2.17",
+ "hex",
+ "sha2",
+ "tempfile",
+ "update",
+ "zeroize",
+]
 
 [[package]]
 name = "utf8parse"

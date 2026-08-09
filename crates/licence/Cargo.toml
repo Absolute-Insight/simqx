@@ -9,6 +9,7 @@ publish.workspace = true
 name = "simqx_licence"
 
 [dependencies]
+envelope = { path = "../envelope" }
 chrono.workspace = true
 ed25519-dalek.workspace = true
 serde.workspace = true
