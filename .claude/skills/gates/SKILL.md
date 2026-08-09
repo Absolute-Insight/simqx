@@ -32,7 +32,7 @@ PYTHONPATH=. .venv/bin/python scripts/no_exec_gate.py      # no exec/eval/compil
 PYTHONPATH=. .venv/bin/python scripts/naming_gate.py       # no inherited branding on the product surface (§7)
 PYTHONPATH=. .venv/bin/python scripts/zero_import_gate.py  # every declared dependency is imported (§3)
 PYTHONPATH=. .venv/bin/python scripts/licence_gate.py      # dependency licence tiers; verifies NOTICE (§3)
-PYTHONPATH=. .venv/bin/python scripts/provenance_scan.py   # similarity against upstream references (§1)
+PYTHONPATH=. .venv/bin/python scripts/provenance_scan.py   # similarity against the committed indexes (§1)
 ```
 
 Two of these need care:
@@ -50,35 +50,37 @@ PYTHONPATH=. .venv/bin/python scripts/licence_gate.py --write
 Attribution is derived from resolved metadata precisely so it cannot drift from
 what is actually installed.
 
-**`provenance_scan.py` needs both upstream references** and *fails* when they are
+**`provenance_scan.py` needs both fingerprint indexes** and *fails* when either is
 missing, deliberately: a misconfigured runner must not silently disable the
-strongest gate in the programme. CI clones both. Locally you need:
+strongest gate in the programme, and a partial reference set used to pass. Both are
+committed, so an ordinary checkout has them and there is nothing to fetch:
 
 ```
-.provenance/upstream-v0.11.0
-.provenance/upstream-v0.6.5
+provenance-index/upstream-v0.11.0.idx
+provenance-index/upstream-v0.6.5.idx
 ```
 
-If one is absent, clone it the way CI does — shallow, single branch, at the tag
-named in the directory — rather than skipping the scan. Copy the two clone
-commands from the provenance step in `.github/workflows/ci.yml`; they are the
-source of truth, and duplicating the upstream URL here would spread the
-inherited name onto another surface for no gain (§7).
+If one is genuinely absent, rebuild it with `scripts/provenance_index.py` — see
+`provenance-index/README.md` — rather than skipping the scan. Rebuilding is the
+only step that wants an upstream checkout, and it is not part of running the gates.
 
-`.provenance/` is gitignored and read-only. Do not read from it to understand
-behaviour — that is the transliteration route §1 exists to prevent, and the
-agent's file tools are blocked from it by a hook. Behavioural requirements live
-in `docs/requirements/`.
+`.provenance/` is gitignored, read-only, and no longer read by the scan at all. Do
+not read from it to understand behaviour — that is the transliteration route §1
+exists to prevent, and the agent's file tools are blocked from it by a hook.
+Behavioural requirements live in `docs/requirements/`.
 
 ## Also run before committing
 
-The gates are one of four CI jobs. The rest:
+The gates are one of five CI jobs. The rest:
 
 ```bash
 .venv/bin/ruff format --check .
 .venv/bin/ruff check .
-.venv/bin/pytest
+.venv/bin/mypy                      # simqx, scripts and tests; config in pyproject
+.venv/bin/coverage run -m pytest    # the suite, measured
+.venv/bin/coverage report           # fails under 90%
 ```
 
 The `PostToolUse` hook already formats and lints each Python file as it is
-edited, so `ruff` should be clean by the time you get here.
+edited, so `ruff` should be clean by the time you get here. It does *not* run
+mypy — type errors surface across files the hook never sees, so run it here.

@@ -25,10 +25,15 @@ SIMQX contains **no Open WebUI-derived source code, from any licence era.**
   deliberately: the inherited schema is itself defective, and designing our own
   removes any argument about derivation.
 
-Enforcement is CI, not intent: every pull request runs a similarity scan of
-changed files against local checkouts of `upstream/v0.11.0` and `v0.6.5`. A
-threshold breach fails the build and requires a written justification recorded in
-the pull request.
+Enforcement is CI, not intent: every pull request runs a structural similarity
+scan of `simqx/` against committed fingerprint indexes of `upstream/v0.11.0` and
+`v0.6.5` — one per licence era, both required. A threshold breach fails the build
+and requires a written justification recorded in the pull request.
+
+The indexes hold hashes and counts, never source, so the check needs no upstream
+checkout: nothing to clone, nothing to hold, and no fetch step whose
+misconfiguration would turn this gate into one that always succeeds.
+`provenance-index/README.md` states what they contain and how to rebuild one.
 
 `PROVENANCE.md` records, per subsystem, whether it was authored fresh or
 refactored from owner-authored SIM code. **A commit that adds or moves a

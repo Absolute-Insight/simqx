@@ -33,7 +33,8 @@ node_modules/
 # Free-threading environment (scripts/test-free-threading.sh)
 .venv-ft/
 
-# Upstream references for the provenance scan (never committed)
+# Upstream references, kept only to rebuild a fingerprint index (never committed). The
+# scan reads provenance-index/, which is committed — see provenance-index/README.md.
 .provenance/
 
 # Agent tooling: the shared configuration is committed, the personal overrides are not

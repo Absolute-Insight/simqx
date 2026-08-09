@@ -5,17 +5,20 @@ Covers exactly the things a *pre*-write check can do that the programme gates
 cannot, without duplicating any rule they already enforce:
 
   .provenance/ is read-only, and unreadable.
-      It holds shallow clones of the upstream project, kept solely so
-      scripts/provenance_scan.py can compare against them. ENGINEERING.md §1
-      forbids any file, function, block or expression transliterated from that
-      source — and the gates check committed code, not what an agent read on the
-      way there. Reading upstream implementation into context is the contamination
-      route the scan exists to catch after the fact; not reading it is the control
-      that prevents it. Behavioural requirements live in docs/requirements/, which
-      is deliberately free of inherited code, schema, API paths and key names.
+      It holds shallow clones of the upstream project, kept solely as the input to
+      scripts/provenance_index.py when a fingerprint index is rebuilt — which is
+      rare, and is the only thing that needs them. The scan itself reads the
+      committed indexes in provenance-index/ and never touches this directory.
+      ENGINEERING.md §1 forbids any file, function, block or expression
+      transliterated from that source — and the gates check committed code, not
+      what an agent read on the way there. Reading upstream implementation into
+      context is the contamination route the scan exists to catch after the fact;
+      not reading it is the control that prevents it. Behavioural requirements live
+      in docs/requirements/, which is deliberately free of inherited code, schema,
+      API paths and key names.
 
-      provenance_scan.py reads these clones through the filesystem and is
-      unaffected — this only blocks the agent's own file tools.
+      The index builder reads these clones through the filesystem and is unaffected
+      — this only blocks the agent's own file tools.
 
   uv.lock is generated.
       Hand-editing it desynchronises it from pyproject.toml, and the licence gate

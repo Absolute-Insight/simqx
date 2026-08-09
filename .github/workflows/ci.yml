@@ -14,7 +14,7 @@ env:
 
 jobs:
   lint:
-    name: Format and lint
+    name: Format, lint and types
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -27,6 +27,10 @@ jobs:
       # rule. The inherited project ran only pyflakes and drifted accordingly.
       - run: uv run ruff format --check .
       - run: uv run ruff check .
+      # Ruff does not read annotations. This codebase has been annotated since its first
+      # commit, and until this job existed nothing checked those annotations were true —
+      # the same unenforced-rule problem the line above describes.
+      - run: uv run mypy
 
   test:
     name: Tests (3.14)
@@ -41,12 +45,21 @@ jobs:
       # The full suite, on the interpreter production runs. The inherited project
       # never ran its backend tests in CI at all — including the two suites covering
       # its privacy controls — which is the single gap this job exists to close.
-      - run: uv run pytest --junit-xml=junit.xml
+      #
+      # Under coverage, because the measurement is only worth having if it is taken on
+      # the run that matters: `[tool.coverage.report] fail_under` then fails the build
+      # on a change that drops it, rather than reporting a number nobody reads.
+      - run: uv run coverage run -m pytest --junit-xml=junit.xml
+      - run: uv run coverage report
+      - if: always()
+        run: uv run coverage xml
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-results
-          path: junit.xml
+          path: |
+            junit.xml
+            coverage.xml
 
   free-threading:
     name: Tests (3.14t)
@@ -67,6 +80,11 @@ jobs:
   gates:
     name: Programme gates
     runs-on: ubuntu-latest
+    # The gate scripts import each other and `simqx`; running them as files puts
+    # `scripts/` on sys.path[0] rather than the repo root, so state it once here
+    # instead of prefixing six commands.
+    env:
+      PYTHONPATH: .
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v7
@@ -90,16 +108,9 @@ jobs:
       - name: Dependency licences, and NOTICE matches what is installed
         run: uv run python scripts/licence_gate.py
 
-      # Shallow, single-branch clones of the upstream references. They are only read,
-      # never built, and the scan fails rather than passes when they are missing —
-      # a misconfigured runner must not silently disable the strongest gate here.
-      - name: Fetch upstream references
-        run: |
-          git clone --depth 1 --branch v0.11.0 \
-            https://github.com/open-webui/open-webui.git .provenance/upstream-v0.11.0
-          git clone --depth 1 --branch v0.6.5 \
-            https://github.com/open-webui/open-webui.git .provenance/upstream-v0.6.5
-
+      # No fetch step: the scan compares against the committed fingerprint indexes in
+      # provenance-index/, so there is nothing to clone and nothing to misconfigure. It
+      # fails when an index for either licence era is absent — see provenance_index.py.
       - name: Provenance scan
         run: uv run python scripts/provenance_scan.py
 
