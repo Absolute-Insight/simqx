@@ -2,3 +2,5 @@
 //!
 //! Everything here is pure: no network, no clock reads, no filesystem.
 //! The caller supplies bytes, keys, the local TPM identity, and `now`.
+
+pub mod payload;
