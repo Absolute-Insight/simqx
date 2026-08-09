@@ -1,0 +1,58 @@
+# The appliance baseline. Anything interactive, mutable, or network-originating is off:
+# the box is commissioned, not administered like a server (S0 §2).
+{ lib, ... }:
+{
+  system.image.id = "simqx";
+  system.stateVersion = "26.05";
+  # mkDefault: the VM test driver names nodes and needs to override this per node.
+  networking.hostName = lib.mkDefault "simqx";
+  networking.useDHCP = false; # addresses are assigned at commissioning, never leased
+
+  # The store partition is immutable and updates are whole-image (A/B): there is no
+  # nix-daemon, no channels, no switch-to-configuration on the appliance.
+  nix.enable = false;
+  system.switch.enable = false;
+
+  boot.initrd.systemd.enable = true;
+  # The image boots a UKI via systemd-boot; Task 4 builds on this.
+  boot.loader.grub.enable = false;
+  # Placeholder so the system evaluates before the A/B image layout exists; the
+  # image module (Task 4) defines the real tmpfs root and removes this.
+  fileSystems."/" = lib.mkDefault {
+    fsType = "tmpfs";
+    options = [ "mode=0755" ];
+  };
+
+  users.mutableUsers = false;
+  users.users.root.hashedPassword = "!";
+  # This is the appliance reality — root is locked and the admin key arrives at
+  # commissioning; NixOS requires this acknowledgement.
+  users.allowNoPasswordLogin = true;
+  users.users.simqx-admin = {
+    isNormalUser = true;
+    extraGroups = [ "wheel" ];
+    # Commissioning injects the client sysadmin's key; tests inject via extraModules.
+    openssh.authorizedKeys.keys = [ ];
+  };
+
+  services.openssh = {
+    enable = true;
+    settings = {
+      PasswordAuthentication = false;
+      KbdInteractiveAuthentication = false;
+      PermitRootLogin = "no";
+    };
+    # /etc is tmpfs once the image layout lands (Task 4); host keys live on the data
+    # partition so the appliance keeps its identity across reboots.
+    hostKeys = [
+      {
+        path = "/var/lib/simqx/ssh/ssh_host_ed25519_key";
+        type = "ed25519";
+      }
+    ];
+  };
+
+  documentation.enable = false;
+  environment.defaultPackages = lib.mkForce [ ];
+  time.timeZone = "UTC";
+}
