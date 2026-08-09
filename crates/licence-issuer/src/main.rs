@@ -77,17 +77,19 @@ fn key_id(key: &VerifyingKey) -> String {
 }
 
 fn read_signing_key(path: &PathBuf) -> Result<SigningKey, String> {
-    let text = fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let mut text = fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
     let mut trimmed = text.trim().to_string();
     let mut bytes = hex::decode(&trimmed).map_err(|error| format!("bad key hex: {error}"))?;
     if bytes.len() != 32 {
         bytes.zeroize();
         trimmed.zeroize();
+        text.zeroize();
         return Err("signing key must be 32 bytes".to_string());
     }
     let mut seed = [0u8; 32];
     seed.copy_from_slice(&bytes);
     let key = SigningKey::from_bytes(&seed);
+    text.zeroize();
     trimmed.zeroize();
     bytes.zeroize();
     seed.zeroize();

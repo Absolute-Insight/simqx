@@ -1,7 +1,7 @@
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
-use chrono::Local;
+use chrono::Utc;
 
 fn issuer() -> Command {
     Command::new(env!("CARGO_BIN_EXE_simqx-licence-issuer"))
@@ -120,7 +120,7 @@ fn issue_with_expires_today_succeeds() {
     let keygen = issuer().args(["keygen", "--out-dir", dir_path]).output().unwrap();
     assert!(keygen.status.success());
 
-    let today = Local::now().format("%Y-%m-%d").to_string();
+    let today = Utc::now().format("%Y-%m-%d").to_string();
     let licence_path = dir.path().join("today.sqxl");
     let issue = issuer()
         .args([
