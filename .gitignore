@@ -54,3 +54,8 @@ simqx.code-workspace
 
 # Rust
 /target/
+
+# Nix build outputs
+result
+result-*
+/out/

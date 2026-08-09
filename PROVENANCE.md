@@ -31,6 +31,7 @@ provenance scan enforces this independently of this ledger.
 | `migrations`                     | Authored fresh   | P1 spec data model                             |
 | CI gates (`scripts/`)            | Authored fresh   | P1 spec §CI, P8 spec D7                        |
 | `crates/licence`, `crates/licence-issuer` (offline licence core + issuer CLI, Rust) | Authored fresh | `docs/superpowers/specs/2026-08-09-simqx-s0-foundation-design.md` §7.1 and INV-5; implemented per `docs/superpowers/plans/2026-08-09-s1-plan1-licence-core.md` |
+| `flake.nix`, `nix/` (appliance platform, NixOS A/B image) | Authored fresh | S0 §2.5/§5.6, DR-2 |
 
 ## Planned entries
 
