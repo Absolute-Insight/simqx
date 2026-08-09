@@ -1,4 +1,6 @@
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -8,6 +10,7 @@ use ed25519_dalek::{SigningKey, VerifyingKey};
 use sha2::{Digest, Sha256};
 use simqx_licence::envelope::{decode_and_verify, encode};
 use simqx_licence::payload::{LicencePayload, Sku, SCHEMA_VERSION};
+use zeroize::Zeroize;
 
 #[derive(Parser)]
 #[command(name = "simqx-licence-issuer", about = "Issue SIMQX appliance licences (off-site tool)")]
@@ -36,7 +39,7 @@ enum CommandLine {
         /// SHA-256 hex of a bound TPM EK public key; repeat for a Pair.
         #[arg(long, required = true)]
         tpm: Vec<String>,
-        /// Expiry date (UTC midnight), e.g. 2028-06-30.
+        /// Last day of validity (inclusive, UTC), e.g. 2028-06-30.
         #[arg(long)]
         expires: NaiveDate,
         #[arg(long)]
@@ -75,9 +78,20 @@ fn key_id(key: &VerifyingKey) -> String {
 
 fn read_signing_key(path: &PathBuf) -> Result<SigningKey, String> {
     let text = fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
-    let bytes = hex::decode(text.trim()).map_err(|error| format!("bad key hex: {error}"))?;
-    let seed: [u8; 32] = bytes.try_into().map_err(|_| "signing key must be 32 bytes".to_string())?;
-    Ok(SigningKey::from_bytes(&seed))
+    let mut trimmed = text.trim().to_string();
+    let mut bytes = hex::decode(&trimmed).map_err(|error| format!("bad key hex: {error}"))?;
+    if bytes.len() != 32 {
+        bytes.zeroize();
+        trimmed.zeroize();
+        return Err("signing key must be 32 bytes".to_string());
+    }
+    let mut seed = [0u8; 32];
+    seed.copy_from_slice(&bytes);
+    let key = SigningKey::from_bytes(&seed);
+    trimmed.zeroize();
+    bytes.zeroize();
+    seed.zeroize();
+    Ok(key)
 }
 
 fn licence_id(now_millis: u64) -> String {
@@ -104,7 +118,22 @@ fn run() -> Result<(), String> {
             getrandom::getrandom(&mut seed).expect("OS randomness");
             let key = SigningKey::from_bytes(&seed);
             fs::create_dir_all(&out_dir).map_err(|error| error.to_string())?;
-            fs::write(out_dir.join("signing.key.hex"), hex::encode(seed)).map_err(|error| error.to_string())?;
+            fs::set_permissions(&out_dir, fs::Permissions::from_mode(0o700))
+                .map_err(|error| error.to_string())?;
+
+            let mut key_hex = hex::encode(&seed);
+            let key_path = out_dir.join("signing.key.hex");
+            let mut key_file = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(&key_path)
+                .map_err(|error| format!("{}: {error}", key_path.display()))?;
+            key_file.write_all(key_hex.as_bytes())
+                .map_err(|error| error.to_string())?;
+            key_hex.zeroize();
+            seed.zeroize();
+
             fs::write(
                 out_dir.join("signing.pub.hex"),
                 hex::encode(key.verifying_key().to_bytes()),
@@ -120,9 +149,26 @@ fn run() -> Result<(), String> {
                     return Err(format!("--tpm must be 64 hex chars, got: {binding}"));
                 }
             }
+
+            // Validate TPM binding count against SKU.
+            let sku_enum: Sku = sku.into();
+            match sku_enum {
+                Sku::One if tpm.len() != 1 => {
+                    return Err(format!("One SKU requires exactly 1 --tpm binding, got {}", tpm.len()));
+                }
+                Sku::Pair if tpm.len() != 2 => {
+                    return Err(format!("Pair SKU requires exactly 2 --tpm bindings, got {}", tpm.len()));
+                }
+                Sku::Rack if tpm.len() < 1 => {
+                    return Err("Rack SKU requires at least 1 --tpm binding".to_string());
+                }
+                _ => {}
+            }
+
             let now = Utc::now();
+            let next_day = expires.succ_opt().ok_or("--expires is out of range")?;
             let expiry = Utc
-                .from_utc_datetime(&expires.and_hms_opt(0, 0, 0).expect("midnight exists"));
+                .from_utc_datetime(&next_day.and_hms_opt(0, 0, 0).expect("midnight exists"));
             if expiry <= now {
                 return Err("--expires must be in the future".to_string());
             }
@@ -130,7 +176,7 @@ fn run() -> Result<(), String> {
                 schema_version: SCHEMA_VERSION,
                 licence_id: licence_id(now.timestamp_millis() as u64),
                 organisation: org,
-                sku: sku.into(),
+                sku: sku_enum,
                 named_users,
                 issued_at: now,
                 expires_at: expiry,
