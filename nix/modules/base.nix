@@ -37,6 +37,12 @@
     networking.hostName = lib.mkOverride 1200 "simqx";
     networking.useDHCP = false; # addresses are assigned at commissioning, never leased
 
+    # NixOS enables systemd-timesyncd by default; the sealed image must not contain a
+    # unit that originates outbound traffic on its own (S0 §12.3). Commissioning
+    # re-enables it against the client's internal NTP server, alongside a matching
+    # egress allow-list entry (S0 §2.6).
+    services.timesyncd.enable = lib.mkDefault false;
+
     # The store partition is immutable and updates are whole-image (A/B): there is no
     # nix-daemon, no channels, no switch-to-configuration on the appliance.
     nix.enable = false;

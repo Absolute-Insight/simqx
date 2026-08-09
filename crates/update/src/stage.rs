@@ -68,8 +68,24 @@ pub struct StagedUpdate {
 }
 
 pub fn stage(media: &Path, staging: &Path, key: &VerifyingKey) -> Result<StagedUpdate, StageError> {
-    // 1. Signature first, before trusting a single byte of the manifest.
-    let raw = fs::read(media.join(MANIFEST_FILE_NAME))?;
+    // 1. Signature first, before trusting a single byte of the manifest — but
+    // first, reject anything that isn't a plain file *before* opening it.
+    // `symlink_metadata` — unlike `metadata`/`File::open` — never follows the
+    // final path component, so a symlink planted on media (a confused-deputy
+    // read: point it at any path this privileged process can read) or a FIFO
+    // (blocks the process forever) or a device node (unbounded read) is
+    // caught here instead of being opened. Same TOCTOU residue as the
+    // per-file check in `copy_and_verify` below: a check-then-open against a
+    // read-only mount supplied by the caller (S0 §7.3), so nothing can
+    // rewrite what this path names between the two syscalls.
+    let manifest_path = media.join(MANIFEST_FILE_NAME);
+    let file_type = fs::symlink_metadata(&manifest_path)?.file_type();
+    if !file_type.is_file() {
+        return Err(StageError::NotARegularFile {
+            name: MANIFEST_FILE_NAME.to_string(),
+        });
+    }
+    let raw = fs::read(&manifest_path)?;
     let manifest: UpdateManifest =
         envelope::decode_and_verify(UPDATE_MAGIC, &raw, key, SCHEMA_VERSION)?;
 

@@ -366,6 +366,41 @@ fn a_symlinked_source_file_is_rejected_before_any_bytes_land_in_staging() {
 }
 
 #[test]
+fn a_symlinked_manifest_file_is_rejected_before_any_bytes_land_in_staging() {
+    let media = tempfile::tempdir().unwrap();
+    let staging = tempfile::tempdir().unwrap();
+    let secret = tempfile::tempdir().unwrap();
+
+    // Build a completely valid bundle first — a real manifest, validly signed,
+    // naming a file that's actually present with the right size and hash.
+    write_media(
+        media.path(),
+        "2027.1.0",
+        &[("store.squashfs", b"squash-bytes")],
+        &key(),
+    );
+
+    // Move those genuine, validly-signed envelope bytes to a target outside
+    // media, then replace media/manifest.sqxu with a symlink to them. The
+    // target is byte-for-byte what a legitimate manifest.sqxu would contain,
+    // so a pass here would prove the rejection is about file *type*, not
+    // content validity — this is a confused-deputy read (or, on a FIFO,
+    // a hang), and must be caught before the manifest is ever opened.
+    let raw = fs::read(media.path().join("manifest.sqxu")).unwrap();
+    fs::write(secret.path().join("target"), &raw).unwrap();
+    fs::remove_file(media.path().join("manifest.sqxu")).unwrap();
+    std::os::unix::fs::symlink(
+        secret.path().join("target"),
+        media.path().join("manifest.sqxu"),
+    )
+    .unwrap();
+
+    let result = stage(media.path(), staging.path(), &key().verifying_key());
+    assert!(matches!(result, Err(StageError::NotARegularFile { name }) if name == "manifest.sqxu"));
+    assert!(dir_is_empty(staging.path()));
+}
+
+#[test]
 fn a_staging_collision_aborts_before_any_rename_and_promotes_nothing() {
     let media = tempfile::tempdir().unwrap();
     let staging = tempfile::tempdir().unwrap();

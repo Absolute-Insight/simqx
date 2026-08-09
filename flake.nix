@@ -82,6 +82,8 @@
           assert !cfg.services.openssh.settings.PasswordAuthentication;
           assert cfg.services.openssh.settings.PermitRootLogin == "no";
           assert !cfg.networking.useDHCP;
+          assert !cfg.systemd.timers."systemd-sysupdate".enable;
+          assert !cfg.services.timesyncd.enable;
           pkgs.runCommand "flake-invariants" { } "touch $out";
 
         egress-deny = import ./nix/tests/egress.nix {

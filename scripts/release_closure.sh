@@ -35,3 +35,4 @@ for t in "${targets[@]}"; do
 done
 
 echo "release closure archived to $outdir"
+echo "WARNING: archived updateBundle is DEV-signed — production re-signing happens at the Plan 7 release ceremony" >&2

@@ -1,6 +1,10 @@
 # A signed update bundle: the split store partition image, the UKI, and the SQXU1
-# manifest over both. Signed at build time with the committed DEV key — release
-# bundles are re-signed by scripts/release_closure.sh with the production key.
+# manifest over both. Signed at build time with the committed DEV key — the same
+# key `nix/keys/dev-update.key` puts in this repo's git history, so this bundle is
+# for tests and development only and MUST NOT ship. Production re-signing with a
+# real production key, and the release-build assert that `verifyingKeyFile` is not
+# this dev key, are deferred to S1 Plan 7's signing ceremony; scripts/release_closure.sh
+# has no signing step today.
 # --issued-at is pinned so the bundle is byte-reproducible.
 {
   pkgs,
