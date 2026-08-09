@@ -58,7 +58,7 @@ network**. The threat model (§3) starts from that fact.
 | Internet inbound | None. No published services, no NAT, no VPN. |
 | Internet outbound | None. No updates, telemetry, model downloads, DNS, OCSP or NTP to the internet. |
 | LAN inbound | HTTPS/WSS from user workstations; SSH from a designated management subnet only. |
-| LAN outbound | Client databases, client IdP (LDAPS/OIDC), client SMTP, syslog/SNMP/SIEM collectors — allow-listed by address, default-deny. |
+| LAN outbound | Client databases, client IdP (LDAPS/OIDC), client SMTP, syslog/SNMP/SIEM collectors, client internal NTP, client internal-PKI endpoints, client backup target (NFS/S3-compatible) — allow-listed by address, default-deny. |
 
 **Dual-layer egress deny.** The appliance enforces host-level default-deny on all outbound
 traffic, including DNS, and opens connections only to an allow-list of named internal
@@ -94,9 +94,15 @@ decision that right-sizes the programme and lowers market-entry price.
 
 Decided against Talos+Kubernetes and Flatcar/Bottlerocket (DR-2, §10). Reproducibility is
 decisive: every field appliance is a small declarative diff from a pinned flake, any shipped
-version rebuilds **byte-identically** offline years later, and A/B updates are atomic with
-automatic rollback on a failed health check. Cost accepted: failover is built by us
-(Postgres replication + VRRP), not inherited from an orchestrator.
+version rebuilds identically offline years later (bit-for-bit where nixpkgs permits —
+**verified in CI, not assumed** — with the full build closure archived per release so the
+rebuild needs no network). A/B updates are atomic with automatic rollback on a failed
+health check.
+
+Costs accepted: failover is built by us (Postgres replication + VRRP), not inherited from
+an orchestrator — and **two-node failover requires split-brain protection**, a quorum
+witness or IPMI fencing, designed in S1; synchronous replication alone is not a failover
+design.
 
 ### 2.6 LAN integration
 
@@ -245,6 +251,9 @@ South Africa's binding AI law today is POPIA §71; a National AI Policy is in dr
 and impact-assessment hooks in now positions SIMQX ahead of the transparency and
 algorithmic-audit obligations that draft policy signals.
 
+*Notice: this section is engineering posture, not legal advice. Contract language and final
+compliance sign-off belong to a South African privacy attorney.*
+
 ---
 
 ## 5. Logical architecture (S0 §4, sealed)
@@ -307,8 +316,8 @@ fabric connects to, never bulk-copied in.
 ### 5.6 Reproducibility spine
 
 The entire service graph — crate versions, model hashes, config — is one pinned NixOS flake.
-Version 2027.3 at a client site rebuilds byte-identically years later. This is what makes a
-decade of long-lived field versions (§7) survivable.
+Version 2027.3 at a client site rebuilds identically years later from the archived release
+closure (§2.5). This is what makes a decade of long-lived field versions (§7) survivable.
 
 ---
 
@@ -356,8 +365,9 @@ from an open-ended liability into a pass/fail gate.
 
 ### 7.1 Offline licence
 
-A signed licence file, **bound to the TPM** of the appliance, with an expiry. Renewed by hand
-on a maintenance visit. **Fails soft:** warns for weeks before expiry, then a 90-day grace,
+A signed licence file, **bound to the TPM** of the appliance (both TPMs of a Pair), with an
+expiry. Renewed by hand on a maintenance visit — or by a signed renewal file the client
+applies themselves; any delivery channel works because the file, not the channel, is trusted. **Fails soft:** warns for weeks before expiry, then a 90-day grace,
 then degrades to **read-only** — never a hard stop. A licence that bricks a government system
 is a reputational event; the read-only floor is permanent and deliberate.
 
@@ -505,6 +515,13 @@ cycle. Every subsystem inherits the seven security invariants (§3.4) and the PO
 - **S4 driver breadth** — Rust's database-driver coverage is thinner than the JVM/Python;
   research at S4 which client database engines are in-scope for v1.
 - **S6 SFU** — the mature reference SFU is Go; decide at S6 whether to embed, wrap, or port.
+- **S7 dashboards** — Rust/WASM has no mature charting ecosystem comparable to the TS world;
+  S7 decides between building chart primitives (plotters/canvas) and wrapping a JS charting
+  library behind one Dioxus component boundary. R5 must budget for this either way.
+- **S4 confinement mechanism** — database connectors need native drivers; whether each runs
+  as a WASM component, a microVM, or a seccomp-confined native process is decided per
+  engine at S4. The Z4 requirement (confined, capability-scoped, user-identity-stamped)
+  is invariant; the mechanism is not.
 
 ---
 
@@ -523,3 +540,46 @@ Even where a subsystem revisits a tool choice, it must preserve:
 6. **Full-fidelity, tamper-evident audit** of every data touch.
 7. **Skip-version migrations.** Schema changes must support N → N+2 upgrades.
 8. **§71-safe advisory.** No subsystem emits a solely-automated decision with legal effect.
+
+---
+
+## 13. Risk register
+
+| Risk | Mitigation |
+| --- | --- |
+| Dioxus is pre-1.0; breaking changes land in 0.x releases. | The UI is one subsystem behind a stable API contract; version pinned per release train; the R1 stack (Axum/SQLx core) does not depend on it. |
+| Rust charting/dashboard ecosystem is thin (R5). | Contained to one component boundary (§11.2); wrapping a JS chart library is an accepted fallback that compromises no invariant. |
+| Hand-rolled durable execution proves costlier than expected. | Restate is the named fallback (DR-6), itself a single Rust binary — an S3-scoped swap, not a redesign. |
+| Rust database-driver breadth limits R2 coverage. | S4 scopes v1 engines explicitly; the connector confinement contract (§11.2) allows per-engine mechanisms including confined native drivers. |
+| NVIDIA/CUDA lock-in over the 10-year horizon. | `ort`/Candle/`wasi-nn` accelerator abstraction; inference behind an OpenAI-compatible contract; GPU is a field-replaceable module. |
+| NixOS discipline: reproducibility claims decay without enforcement. | CI rebuild-verification per release; full closure archived per release (§2.5); reproducibility is a tested property, not a slogan. |
+| Programme size vs a solo maintainer + agents. | Strict subsystem boundaries with per-subsystem specs; S6 deferrable (~⅓ of scope); walking-skeleton sequencing ships value early; diagnosability-without-a-debugger is a design constraint everywhere. |
+| On-site-only support scales linearly with fleet size. | Predictive alerts reduce emergency visits; the closure-hash bundle makes most faults lab-reproducible; annual maintenance batches planned work. |
+
+---
+
+## 14. Verification — S0 exit checks
+
+S0 is verified when S1 (with the S2 walking skeleton) delivers, against checks that must
+**fail on a planted violation**, not merely pass on the happy path:
+
+1. The appliance installs from signed media on HCL hardware; the acceptance test **refuses**
+   unqualified hardware (wrong GPU, no TPM, non-PLP NVMe).
+2. Packet capture at the uplink during full operation shows **zero non-allow-listed egress**,
+   including DNS; a deliberately planted exfiltration attempt from a tool sandbox is blocked
+   and audited.
+3. Measured boot holds: disks are unreadable on foreign hardware; a modified image fails
+   key release.
+4. An A/B update applies atomically and **rolls back automatically** on an induced health
+   failure.
+5. Licence lifecycle demonstrated end to end: expiry warnings → 90-day grace → read-only
+   floor; a signed renewal file applies fully offline; the floor never degrades further.
+6. The diagnostic bundle is generated against a **seeded dataset containing known PI** and
+   verified to contain none of it; the manifest viewer shows its full contents; its closure
+   hash rebuilds the image in the lab.
+7. Backup and restore drill completes on scratch hardware; the PI-2 tombstone ledger is
+   replayed and erased records stay erased.
+8. A skip-version (N → N+2) migration succeeds on seeded data.
+9. CI carries executable gates for the invariants and **each gate is demonstrated to fail**
+   on a planted violation: an ungated tool call, an agent action without user identity, an
+   unaudited privileged action, a Tier-C-licensed model in the manifest.
