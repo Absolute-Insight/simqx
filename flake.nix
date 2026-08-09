@@ -108,6 +108,18 @@
             "${nixpkgs}/nixos/modules/profiles/qemu-guest.nix"
           ];
         };
+
+        ab-rollback = import ./nix/tests/ab-rollback.nix {
+          inherit pkgs;
+          v1 = applianceVersion;
+          vBad = "0.1.2";
+          imageV1 = instrumentedImageFor applianceVersion [ ];
+          bundleBad = updateBundleFor "0.1.2" [
+            "${nixpkgs}/nixos/modules/testing/test-instrumentation.nix"
+            "${nixpkgs}/nixos/modules/profiles/qemu-guest.nix"
+            { simqx.health.forceFailure = true; }
+          ];
+        };
       };
 
       formatter.${system} = pkgs.nixfmt-tree;

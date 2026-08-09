@@ -11,6 +11,7 @@ nixpkgs.lib.nixosSystem {
     ../modules/egress.nix
     ../modules/image.nix
     ../modules/update.nix
+    ../modules/health.nix
     { system.image.version = version; }
   ]
   ++ extraModules;
