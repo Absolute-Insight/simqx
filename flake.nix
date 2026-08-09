@@ -10,12 +10,29 @@
       pkgs = nixpkgs.legacyPackages.${system};
       applianceVersion = "0.1.0";
       mkAppliance = import ./nix/lib/mk-appliance.nix { inherit nixpkgs; };
+
+      # Test images carry the NixOS test-driver backdoor; shipping images never do.
+      # They also carry virtio drivers: the HCL (S0 §6.2) targets real NVMe/SATA
+      # hardware, already covered by NixOS's default initrd modules, but booting
+      # the same disk image under the test driver's QEMU needs virtio_blk to see
+      # it at all — nixpkgs's own qemu-guest.nix profile supplies exactly that.
+      instrumentedImageFor =
+        version: extraModules:
+        (mkAppliance {
+          inherit version;
+          extraModules = [
+            "${nixpkgs}/nixos/modules/testing/test-instrumentation.nix"
+            "${nixpkgs}/nixos/modules/profiles/qemu-guest.nix"
+          ]
+          ++ extraModules;
+        }).config.system.build.image;
     in
     {
       nixosConfigurations.simqx-one = mkAppliance { version = applianceVersion; };
 
       packages.${system} = {
         toplevel = self.nixosConfigurations.simqx-one.config.system.build.toplevel;
+        applianceImage = self.nixosConfigurations.simqx-one.config.system.build.image;
       };
 
       checks.${system} = {
@@ -39,6 +56,12 @@
             ./nix/modules/base.nix
             ./nix/modules/egress.nix
           ];
+        };
+
+        image-boots = import ./nix/tests/image-boots.nix {
+          inherit pkgs;
+          version = applianceVersion;
+          image = instrumentedImageFor applianceVersion [ ];
         };
       };
 

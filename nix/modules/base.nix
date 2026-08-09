@@ -20,12 +20,6 @@
   boot.initrd.systemd.enable = true;
   # The image boots a UKI via systemd-boot; Task 4 builds on this.
   boot.loader.grub.enable = false;
-  # Placeholder so the system evaluates before the A/B image layout exists; the
-  # image module (Task 4) defines the real tmpfs root and removes this.
-  fileSystems."/" = lib.mkDefault {
-    fsType = "tmpfs";
-    options = [ "mode=0755" ];
-  };
 
   users.mutableUsers = false;
   users.users.root.hashedPassword = "!";
