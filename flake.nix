@@ -32,6 +32,14 @@
           assert cfg.services.openssh.settings.PermitRootLogin == "no";
           assert !cfg.networking.useDHCP;
           pkgs.runCommand "flake-invariants" { } "touch $out";
+
+        egress-deny = import ./nix/tests/egress.nix {
+          inherit pkgs;
+          modules = [
+            ./nix/modules/base.nix
+            ./nix/modules/egress.nix
+          ];
+        };
       };
 
       formatter.${system} = pkgs.nixfmt-tree;

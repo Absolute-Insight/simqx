@@ -4,8 +4,12 @@
 {
   system.image.id = "simqx";
   system.stateVersion = "26.05";
-  # mkDefault: the VM test driver names nodes and needs to override this per node.
-  networking.hostName = lib.mkDefault "simqx";
+  # The test driver's own per-node naming (nixos/lib/testing/network.nix) also sets
+  # this via mkDefault (priority 1000), so a plain mkDefault here collides with it
+  # instead of losing to it. Priority 1200 sits strictly between that (1000) and the
+  # option's own default (mkOptionDefault, 1500), so both cases resolve uniquely: the
+  # test driver's per-node name wins inside a VM test, and "simqx" wins everywhere else.
+  networking.hostName = lib.mkOverride 1200 "simqx";
   networking.useDHCP = false; # addresses are assigned at commissioning, never leased
 
   # The store partition is immutable and updates are whole-image (A/B): there is no
