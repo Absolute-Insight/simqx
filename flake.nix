@@ -90,6 +90,24 @@
           version = applianceVersion;
           image = instrumentedImageFor applianceVersion [ ];
         };
+
+        ab-update = import ./nix/tests/ab-update.nix {
+          inherit pkgs;
+          v1 = applianceVersion;
+          v2 = "0.1.1";
+          imageV1 = instrumentedImageFor applianceVersion [ ];
+          # bundleV2's UKI is not just staged — this test installs it via
+          # sysupdate and then actually boots it, so it needs the same
+          # qemu-guest virtio drivers instrumentedImageFor already adds for
+          # imageV1 (see that binding's comment): without qemu-guest.nix, the
+          # v0.1.1 initrd never sees any virtio-blk device at all under QEMU,
+          # and the post-update reboot hangs waiting on every partition
+          # device until the test driver's own watchdog panics the kernel.
+          bundleV2 = updateBundleFor "0.1.1" [
+            "${nixpkgs}/nixos/modules/testing/test-instrumentation.nix"
+            "${nixpkgs}/nixos/modules/profiles/qemu-guest.nix"
+          ];
+        };
       };
 
       formatter.${system} = pkgs.nixfmt-tree;

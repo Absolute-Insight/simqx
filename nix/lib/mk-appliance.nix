@@ -10,6 +10,7 @@ nixpkgs.lib.nixosSystem {
     ../modules/base.nix
     ../modules/egress.nix
     ../modules/image.nix
+    ../modules/update.nix
     { system.image.version = version; }
   ]
   ++ extraModules;
