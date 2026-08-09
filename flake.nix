@@ -9,7 +9,18 @@
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
       applianceVersion = "0.1.0";
-      mkAppliance = import ./nix/lib/mk-appliance.nix { inherit nixpkgs; };
+
+      rustTools = import ./nix/lib/rust-tools.nix {
+        inherit pkgs;
+        inherit (nixpkgs) lib;
+      };
+
+      mkUpdateBundle = import ./nix/lib/update-bundle.nix {
+        inherit pkgs rustTools;
+        devKey = ./nix/keys/dev-update.key;
+      };
+
+      mkAppliance = import ./nix/lib/mk-appliance.nix { inherit nixpkgs rustTools; };
 
       # Test images carry the NixOS test-driver backdoor; shipping images never do.
       # They also carry virtio drivers: the HCL (S0 §6.2) targets real NVMe/SATA
@@ -26,6 +37,20 @@
           ]
           ++ extraModules;
         }).config.system.build.image;
+
+      # A signed bundle for any version/variant. Tests pass the instrumentation
+      # module; packages.updateBundle passes none.
+      updateBundleFor =
+        version: extraModules:
+        let
+          sys = mkAppliance { inherit version extraModules; };
+        in
+        mkUpdateBundle {
+          inherit version;
+          image = sys.config.system.build.image;
+          uki = sys.config.system.build.uki;
+          ukiFile = sys.config.system.boot.loader.ukiFile;
+        };
     in
     {
       nixosConfigurations.simqx-one = mkAppliance { version = applianceVersion; };
@@ -33,6 +58,8 @@
       packages.${system} = {
         toplevel = self.nixosConfigurations.simqx-one.config.system.build.toplevel;
         applianceImage = self.nixosConfigurations.simqx-one.config.system.build.image;
+        inherit rustTools;
+        updateBundle = updateBundleFor applianceVersion [ ];
       };
 
       checks.${system} = {
