@@ -60,6 +60,13 @@
         applianceImage = self.nixosConfigurations.simqx-one.config.system.build.image;
         inherit rustTools;
         updateBundle = updateBundleFor applianceVersion [ ];
+
+        # Deliberately non-deterministic. scripts/repro_check.sh --self-test proves
+        # the reproducibility gate trips on it; if this ever "passes", the gate is
+        # broken, not the canary fixed.
+        repro-canary = pkgs.runCommand "simqx-repro-canary" { } ''
+          date +%s.%N > $out
+        '';
       };
 
       checks.${system} = {

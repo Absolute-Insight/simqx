@@ -194,3 +194,12 @@ jobs:
           nix fmt
           git diff --exit-code
       - run: nix flake check -L
+      - name: Reproducibility gate must trip on the planted canary
+        run: ./scripts/repro_check.sh --self-test
+      # .#applianceImage's --rebuild measured ~30s locally with a warm store (Task 9
+      # ledger) — comfortably under the ~15-minute budget, so it's included here
+      # rather than excluded for runner minutes.
+      - name: Reproducibility of the release targets
+        run: ./scripts/repro_check.sh .#toplevel .#applianceImage .#updateBundle
+      - name: Release closure archive completes
+        run: ./scripts/release_closure.sh "$RUNNER_TEMP/closure-probe"
