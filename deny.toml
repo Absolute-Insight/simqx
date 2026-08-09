@@ -9,8 +9,10 @@ allow = [
     "ISC",
     "Unicode-3.0",
     "Zlib",
-    "LicenseRef-SIMQX-Proprietary",
 ]
+# Our own crates are proprietary and unpublishable (publish = false); the
+# allow list above governs third-party code only.
+private = { ignore = true }
 
 [bans]
 multiple-versions = "warn"
