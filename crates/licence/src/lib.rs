@@ -6,4 +6,5 @@
 pub mod decision;
 pub mod envelope;
 pub mod payload;
+pub mod renewal;
 pub mod state;
