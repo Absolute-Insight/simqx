@@ -1,5 +1,5 @@
 use chrono::{TimeZone, Utc};
-use ed25519_dalek::SigningKey;
+use ed25519_dalek::{SigningKey, Signer};
 use simqx_licence::envelope::{decode_and_verify, encode, EnvelopeError};
 use simqx_licence::payload::{LicencePayload, Sku, SCHEMA_VERSION};
 
@@ -72,11 +72,49 @@ fn a_foreign_file_is_refused_by_magic() {
 
 #[test]
 fn a_future_schema_version_is_refused_loudly() {
-    let mut payload = sample();
-    payload.schema_version = 999;
-    let file = encode(&payload, &key());
+    // Build a future-schema envelope with unknown fields to test that
+    // version check happens before full parse (distinguishing schema version
+    // from corruption).
+    let mut value = serde_json::to_value(&sample()).expect("sample is serializable");
+    value["schema_version"] = serde_json::json!(999);
+    value["new_capability"] = serde_json::json!("future feature");
+
+    let body = serde_json::to_vec(&value).expect("value is serializable");
+    let mut file = Vec::with_capacity(5 + 4 + body.len() + 64);
+    file.extend_from_slice(b"SQXL1");
+    file.extend_from_slice(&(body.len() as u32).to_le_bytes());
+    file.extend_from_slice(&body);
+    let signature = key().sign(&file);
+    file.extend_from_slice(&signature.to_bytes());
+
     assert!(matches!(
         decode_and_verify(&file, &key().verifying_key()),
         Err(EnvelopeError::UnsupportedSchema(999))
+    ));
+}
+
+#[test]
+fn an_empty_file_is_refused() {
+    assert!(matches!(
+        decode_and_verify(b"", &key().verifying_key()),
+        Err(EnvelopeError::Truncated)
+    ));
+}
+
+#[test]
+fn a_short_prefix_is_refused_as_truncated() {
+    let file = encode(&sample(), &key());
+    let prefix = &file[..7]; // Partial magic + length prefix
+    assert!(matches!(
+        decode_and_verify(prefix, &key().verifying_key()),
+        Err(EnvelopeError::Truncated)
+    ));
+}
+
+#[test]
+fn a_short_non_magic_input_is_refused() {
+    assert!(matches!(
+        decode_and_verify(b"XY", &key().verifying_key()),
+        Err(EnvelopeError::BadMagic)
     ));
 }

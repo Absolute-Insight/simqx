@@ -43,8 +43,14 @@ pub fn decode_and_verify(file: &[u8], key: &VerifyingKey) -> Result<LicencePaylo
     len_bytes.copy_from_slice(&file[MAGIC.len()..MAGIC.len() + 4]);
     let body_len = u32::from_le_bytes(len_bytes) as usize;
 
-    let signed_end = MAGIC.len() + 4 + body_len;
-    let total = signed_end + SIGNATURE_LEN;
+    let signed_end = MAGIC
+        .len()
+        .checked_add(4)
+        .and_then(|x| x.checked_add(body_len))
+        .ok_or(EnvelopeError::Truncated)?;
+    let total = signed_end
+        .checked_add(SIGNATURE_LEN)
+        .ok_or(EnvelopeError::Truncated)?;
     if file.len() < total {
         return Err(EnvelopeError::Truncated);
     }
@@ -55,10 +61,20 @@ pub fn decode_and_verify(file: &[u8], key: &VerifyingKey) -> Result<LicencePaylo
     key.verify(&file[..signed_end], &signature)
         .map_err(|_| EnvelopeError::BadSignature)?;
 
-    let payload: LicencePayload = serde_json::from_slice(&file[MAGIC.len() + 4..signed_end])
-        .map_err(|error| EnvelopeError::BadJson(error.to_string()))?;
-    if payload.schema_version != SCHEMA_VERSION {
-        return Err(EnvelopeError::UnsupportedSchema(payload.schema_version));
+    // Two-stage parse: check schema version before full parse to distinguish
+    // forward-incompatibility (new schema) from corruption (new fields in old schema).
+    let value: serde_json::Value =
+        serde_json::from_slice(&file[MAGIC.len() + 4..signed_end])
+            .map_err(|error| EnvelopeError::BadJson(error.to_string()))?;
+    let schema_version = value
+        .get("schema_version")
+        .and_then(|v| v.as_u64())
+        .ok_or_else(|| EnvelopeError::BadJson("missing or invalid schema_version".into()))?
+        as u32;
+    if schema_version != SCHEMA_VERSION {
+        return Err(EnvelopeError::UnsupportedSchema(schema_version));
     }
+    let payload: LicencePayload = serde_json::from_value(value)
+        .map_err(|error| EnvelopeError::BadJson(error.to_string()))?;
     Ok(payload)
 }
