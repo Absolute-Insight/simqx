@@ -51,7 +51,7 @@ pub fn decode_and_verify(file: &[u8], key: &VerifyingKey) -> Result<LicencePaylo
     let total = signed_end
         .checked_add(SIGNATURE_LEN)
         .ok_or(EnvelopeError::Truncated)?;
-    if file.len() < total {
+    if file.len() != total {
         return Err(EnvelopeError::Truncated);
     }
 
@@ -63,18 +63,18 @@ pub fn decode_and_verify(file: &[u8], key: &VerifyingKey) -> Result<LicencePaylo
 
     // Two-stage parse: check schema version before full parse to distinguish
     // forward-incompatibility (new schema) from corruption (new fields in old schema).
-    let value: serde_json::Value =
-        serde_json::from_slice(&file[MAGIC.len() + 4..signed_end])
-            .map_err(|error| EnvelopeError::BadJson(error.to_string()))?;
-    let schema_version = value
+    let value: serde_json::Value = serde_json::from_slice(&file[MAGIC.len() + 4..signed_end])
+        .map_err(|error| EnvelopeError::BadJson(error.to_string()))?;
+    let schema_version_u64 = value
         .get("schema_version")
         .and_then(|v| v.as_u64())
-        .ok_or_else(|| EnvelopeError::BadJson("missing or invalid schema_version".into()))?
-        as u32;
+        .ok_or_else(|| EnvelopeError::BadJson("missing or invalid schema_version".into()))?;
+    let schema_version = u32::try_from(schema_version_u64)
+        .map_err(|_| EnvelopeError::BadJson("schema_version out of range".into()))?;
     if schema_version != SCHEMA_VERSION {
         return Err(EnvelopeError::UnsupportedSchema(schema_version));
     }
-    let payload: LicencePayload = serde_json::from_value(value)
-        .map_err(|error| EnvelopeError::BadJson(error.to_string()))?;
+    let payload: LicencePayload =
+        serde_json::from_value(value).map_err(|error| EnvelopeError::BadJson(error.to_string()))?;
     Ok(payload)
 }

@@ -1,8 +1,8 @@
 use chrono::{Duration, TimeZone, Utc};
 use ed25519_dalek::SigningKey;
 use simqx_licence::envelope::encode;
-use simqx_licence::payload::{LicencePayload, Sku, SCHEMA_VERSION};
-use simqx_licence::renewal::{apply_renewal, RenewalError};
+use simqx_licence::payload::{LicencePayload, SCHEMA_VERSION, Sku};
+use simqx_licence::renewal::{RenewalError, apply_renewal};
 
 const NODE: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
@@ -44,6 +44,17 @@ fn a_renewal_that_does_not_extend_expiry_is_refused() {
     let mut stale = next_year();
     stale.expires_at = current().expires_at - Duration::days(30);
     let file = encode(&stale, &key());
+    assert!(matches!(
+        apply_renewal(&current(), &file, &key().verifying_key(), NODE),
+        Err(RenewalError::NotAnExtension)
+    ));
+}
+
+#[test]
+fn a_renewal_with_the_same_expiry_as_the_current_licence_is_refused() {
+    let mut same_expiry = next_year();
+    same_expiry.expires_at = current().expires_at;
+    let file = encode(&same_expiry, &key());
     assert!(matches!(
         apply_renewal(&current(), &file, &key().verifying_key(), NODE),
         Err(RenewalError::NotAnExtension)

@@ -9,11 +9,14 @@ use clap::{Parser, Subcommand, ValueEnum};
 use ed25519_dalek::{SigningKey, VerifyingKey};
 use sha2::{Digest, Sha256};
 use simqx_licence::envelope::{decode_and_verify, encode};
-use simqx_licence::payload::{LicencePayload, Sku, SCHEMA_VERSION};
+use simqx_licence::payload::{LicencePayload, SCHEMA_VERSION, Sku};
 use zeroize::Zeroize;
 
 #[derive(Parser)]
-#[command(name = "simqx-licence-issuer", about = "Issue SIMQX appliance licences (off-site tool)")]
+#[command(
+    name = "simqx-licence-issuer",
+    about = "Issue SIMQX appliance licences (off-site tool)"
+)]
 struct Cli {
     #[command(subcommand)]
     command: CommandLine,
@@ -77,9 +80,17 @@ fn key_id(key: &VerifyingKey) -> String {
 }
 
 fn read_signing_key(path: &PathBuf) -> Result<SigningKey, String> {
-    let mut text = fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let mut text =
+        fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
     let mut trimmed = text.trim().to_string();
-    let mut bytes = hex::decode(&trimmed).map_err(|error| format!("bad key hex: {error}"))?;
+    let mut bytes = match hex::decode(&trimmed) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            trimmed.zeroize();
+            text.zeroize();
+            return Err(format!("bad key hex: {error}"));
+        }
+    };
     if bytes.len() != 32 {
         bytes.zeroize();
         trimmed.zeroize();
@@ -109,7 +120,11 @@ fn licence_id(now_millis: u64) -> String {
     let hexed = hex::encode(bytes);
     format!(
         "{}-{}-{}-{}-{}",
-        &hexed[..8], &hexed[8..12], &hexed[12..16], &hexed[16..20], &hexed[20..]
+        &hexed[..8],
+        &hexed[8..12],
+        &hexed[12..16],
+        &hexed[16..20],
+        &hexed[20..]
     )
 }
 
@@ -123,7 +138,7 @@ fn run() -> Result<(), String> {
             fs::set_permissions(&out_dir, fs::Permissions::from_mode(0o700))
                 .map_err(|error| error.to_string())?;
 
-            let mut key_hex = hex::encode(&seed);
+            let mut key_hex = hex::encode(seed);
             let key_path = out_dir.join("signing.key.hex");
             let mut key_file = OpenOptions::new()
                 .write(true)
@@ -131,7 +146,8 @@ fn run() -> Result<(), String> {
                 .mode(0o600)
                 .open(&key_path)
                 .map_err(|error| format!("{}: {error}", key_path.display()))?;
-            key_file.write_all(key_hex.as_bytes())
+            key_file
+                .write_all(key_hex.as_bytes())
                 .map_err(|error| error.to_string())?;
             key_hex.zeroize();
             seed.zeroize();
@@ -144,7 +160,15 @@ fn run() -> Result<(), String> {
             println!("key id: {}", key_id(&key.verifying_key()));
             Ok(())
         }
-        CommandLine::Issue { signing_key, org, sku, named_users, tpm, expires, out } => {
+        CommandLine::Issue {
+            signing_key,
+            org,
+            sku,
+            named_users,
+            tpm,
+            expires,
+            out,
+        } => {
             let key = read_signing_key(&signing_key)?;
             for binding in &tpm {
                 if binding.len() != 64 || hex::decode(binding).is_err() {
@@ -156,21 +180,25 @@ fn run() -> Result<(), String> {
             let sku_enum: Sku = sku.into();
             match sku_enum {
                 Sku::One if tpm.len() != 1 => {
-                    return Err(format!("One SKU requires exactly 1 --tpm binding, got {}", tpm.len()));
+                    return Err(format!(
+                        "One SKU requires exactly 1 --tpm binding, got {}",
+                        tpm.len()
+                    ));
                 }
                 Sku::Pair if tpm.len() != 2 => {
-                    return Err(format!("Pair SKU requires exactly 2 --tpm bindings, got {}", tpm.len()));
+                    return Err(format!(
+                        "Pair SKU requires exactly 2 --tpm bindings, got {}",
+                        tpm.len()
+                    ));
                 }
-                Sku::Rack if tpm.len() < 1 => {
-                    return Err("Rack SKU requires at least 1 --tpm binding".to_string());
-                }
+                // Rack: any count ≥ 1, already guaranteed by clap's required = true.
                 _ => {}
             }
 
             let now = Utc::now();
             let next_day = expires.succ_opt().ok_or("--expires is out of range")?;
-            let expiry = Utc
-                .from_utc_datetime(&next_day.and_hms_opt(0, 0, 0).expect("midnight exists"));
+            let expiry =
+                Utc.from_utc_datetime(&next_day.and_hms_opt(0, 0, 0).expect("midnight exists"));
             if expiry <= now {
                 return Err("--expires must be in the future".to_string());
             }
@@ -191,12 +219,19 @@ fn run() -> Result<(), String> {
         }
         CommandLine::Verify { pubkey, file } => {
             let text = fs::read_to_string(&pubkey).map_err(|error| error.to_string())?;
-            let bytes = hex::decode(text.trim()).map_err(|error| format!("bad pubkey hex: {error}"))?;
-            let array: [u8; 32] = bytes.try_into().map_err(|_| "pubkey must be 32 bytes".to_string())?;
+            let bytes =
+                hex::decode(text.trim()).map_err(|error| format!("bad pubkey hex: {error}"))?;
+            let array: [u8; 32] = bytes
+                .try_into()
+                .map_err(|_| "pubkey must be 32 bytes".to_string())?;
             let key = VerifyingKey::from_bytes(&array).map_err(|error| error.to_string())?;
             let contents = fs::read(&file).map_err(|error| error.to_string())?;
-            let payload = decode_and_verify(&contents, &key).map_err(|error| format!("{error:?}"))?;
-            println!("{}", serde_json::to_string_pretty(&payload).expect("payload serialises"));
+            let payload =
+                decode_and_verify(&contents, &key).map_err(|error| format!("{error:?}"))?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&payload).expect("payload serialises")
+            );
             Ok(())
         }
     }

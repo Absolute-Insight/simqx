@@ -1,6 +1,6 @@
 use chrono::{Duration, TimeZone, Utc};
-use simqx_licence::payload::{LicencePayload, Sku, SCHEMA_VERSION};
-use simqx_licence::state::{evaluate, LicenceState, GRACE_DAYS, WARNING_DAYS};
+use simqx_licence::payload::{LicencePayload, SCHEMA_VERSION, Sku};
+use simqx_licence::state::{GRACE_DAYS, LicenceState, WARNING_DAYS, evaluate};
 
 fn licence() -> LicencePayload {
     LicencePayload {
@@ -29,7 +29,9 @@ fn the_warning_window_opens_sixty_days_out() {
     let now = licence().expires_at - Duration::days(WARNING_DAYS);
     assert_eq!(
         evaluate(&licence(), now).state,
-        LicenceState::ExpiryWarning { days_left: WARNING_DAYS }
+        LicenceState::ExpiryWarning {
+            days_left: WARNING_DAYS
+        }
     );
 }
 
@@ -38,7 +40,9 @@ fn expiry_itself_enters_grace_at_full_function() {
     let now = licence().expires_at;
     assert_eq!(
         evaluate(&licence(), now).state,
-        LicenceState::Grace { days_left: GRACE_DAYS }
+        LicenceState::Grace {
+            days_left: GRACE_DAYS
+        }
     );
 }
 
@@ -59,7 +63,11 @@ fn a_clock_before_issuance_is_an_anomaly_but_never_degrades_state() {
     let now = licence().issued_at - Duration::days(3);
     let eval = evaluate(&licence(), now);
     assert!(eval.clock_anomaly);
-    assert_eq!(eval.state, LicenceState::Active, "an alarm, not a punishment");
+    assert_eq!(
+        eval.state,
+        LicenceState::Active,
+        "an alarm, not a punishment"
+    );
 }
 
 #[test]

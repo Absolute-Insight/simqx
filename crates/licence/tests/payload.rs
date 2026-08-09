@@ -1,5 +1,5 @@
 use chrono::{TimeZone, Utc};
-use simqx_licence::payload::{LicencePayload, Sku, SCHEMA_VERSION};
+use simqx_licence::payload::{LicencePayload, SCHEMA_VERSION, Sku};
 
 fn sample() -> LicencePayload {
     LicencePayload {
@@ -27,7 +27,10 @@ fn unknown_fields_are_rejected_not_ignored() {
     let mut value = serde_json::to_value(sample()).unwrap();
     value["smuggled"] = serde_json::json!("anything");
     let result: Result<LicencePayload, _> = serde_json::from_value(value);
-    assert!(result.is_err(), "a field the schema does not declare must fail, not vanish");
+    assert!(
+        result.is_err(),
+        "a field the schema does not declare must fail, not vanish"
+    );
 }
 
 #[test]

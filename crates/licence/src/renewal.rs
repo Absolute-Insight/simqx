@@ -1,7 +1,7 @@
 use ed25519_dalek::VerifyingKey;
 
-use crate::decision::{decide, Decision};
-use crate::envelope::{decode_and_verify, EnvelopeError};
+use crate::decision::{Decision, decide};
+use crate::envelope::{EnvelopeError, decode_and_verify};
 use crate::payload::LicencePayload;
 
 #[derive(Debug)]

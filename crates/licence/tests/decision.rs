@@ -1,6 +1,6 @@
 use chrono::{TimeZone, Utc};
-use simqx_licence::decision::{decide, Decision};
-use simqx_licence::payload::{LicencePayload, Sku, SCHEMA_VERSION};
+use simqx_licence::decision::{Decision, decide};
+use simqx_licence::payload::{LicencePayload, SCHEMA_VERSION, Sku};
 use simqx_licence::state::LicenceState;
 
 const NODE_A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";

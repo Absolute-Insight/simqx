@@ -1,7 +1,7 @@
 use chrono::{TimeZone, Utc};
-use ed25519_dalek::{SigningKey, Signer};
-use simqx_licence::envelope::{decode_and_verify, encode, EnvelopeError};
-use simqx_licence::payload::{LicencePayload, Sku, SCHEMA_VERSION};
+use ed25519_dalek::{Signer, SigningKey};
+use simqx_licence::envelope::{EnvelopeError, decode_and_verify, encode};
+use simqx_licence::payload::{LicencePayload, SCHEMA_VERSION, Sku};
 
 fn key() -> SigningKey {
     SigningKey::from_bytes(&[7u8; 32])
@@ -75,7 +75,7 @@ fn a_future_schema_version_is_refused_loudly() {
     // Build a future-schema envelope with unknown fields to test that
     // version check happens before full parse (distinguishing schema version
     // from corruption).
-    let mut value = serde_json::to_value(&sample()).expect("sample is serializable");
+    let mut value = serde_json::to_value(sample()).expect("sample is serializable");
     value["schema_version"] = serde_json::json!(999);
     value["new_capability"] = serde_json::json!("future feature");
 
@@ -116,5 +116,15 @@ fn a_short_non_magic_input_is_refused() {
     assert!(matches!(
         decode_and_verify(b"XY", &key().verifying_key()),
         Err(EnvelopeError::BadMagic)
+    ));
+}
+
+#[test]
+fn trailing_bytes_after_a_valid_envelope_are_refused() {
+    let mut file = encode(&sample(), &key());
+    file.extend_from_slice(b"junk");
+    assert!(matches!(
+        decode_and_verify(&file, &key().verifying_key()),
+        Err(EnvelopeError::Truncated)
     ));
 }

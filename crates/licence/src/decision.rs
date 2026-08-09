@@ -1,7 +1,7 @@
 use chrono::{DateTime, Utc};
 
 use crate::payload::LicencePayload;
-use crate::state::{evaluate, Evaluation};
+use crate::state::{Evaluation, evaluate};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Decision {
@@ -11,7 +11,11 @@ pub enum Decision {
     NotForThisAppliance,
 }
 
-pub fn decide(payload: &LicencePayload, local_tpm_sha256_hex: &str, now: DateTime<Utc>) -> Decision {
+pub fn decide(
+    payload: &LicencePayload,
+    local_tpm_sha256_hex: &str,
+    now: DateTime<Utc>,
+) -> Decision {
     let local = local_tpm_sha256_hex.to_ascii_lowercase();
     let bound = payload
         .tpm_bindings

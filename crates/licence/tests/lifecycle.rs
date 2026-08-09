@@ -1,9 +1,9 @@
 // crates/licence/tests/lifecycle.rs
 use chrono::{Duration, TimeZone, Utc};
 use ed25519_dalek::SigningKey;
-use simqx_licence::decision::{decide, Decision};
+use simqx_licence::decision::{Decision, decide};
 use simqx_licence::envelope::{decode_and_verify, encode};
-use simqx_licence::payload::{LicencePayload, Sku, SCHEMA_VERSION};
+use simqx_licence::payload::{LicencePayload, SCHEMA_VERSION, Sku};
 use simqx_licence::renewal::apply_renewal;
 use simqx_licence::state::LicenceState;
 
@@ -12,7 +12,9 @@ const NODE: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 fn state_at(payload: &LicencePayload, now: chrono::DateTime<chrono::Utc>) -> LicenceState {
     match decide(payload, NODE, now) {
         Decision::Valid(eval) => eval.state,
-        Decision::NotForThisAppliance => panic!("licence names this node"),
+        Decision::NotForThisAppliance => {
+            panic!("licence names this node, but decide() returned NotForThisAppliance")
+        }
     }
 }
 
@@ -32,7 +34,8 @@ fn a_licence_lives_through_its_whole_life_and_renewal_brings_it_back() {
     };
 
     // Commissioning: the file on disk verifies offline.
-    let installed = decode_and_verify(&encode(&year_one, &issuer), &issuer.verifying_key()).unwrap();
+    let installed =
+        decode_and_verify(&encode(&year_one, &issuer), &issuer.verifying_key()).unwrap();
 
     // Mid-year: fully active.
     let mid_year = Utc.with_ymd_and_hms(2027, 6, 1, 0, 0, 0).unwrap();
@@ -49,7 +52,10 @@ fn a_licence_lives_through_its_whole_life_and_renewal_brings_it_back() {
         LicenceState::Grace { .. }
     ));
     let floored_at = expires + Duration::days(120);
-    assert_eq!(state_at(&installed, floored_at), LicenceState::ReadOnlyFloor);
+    assert_eq!(
+        state_at(&installed, floored_at),
+        LicenceState::ReadOnlyFloor
+    );
 
     // The renewal file arrives by email — the channel does not matter, the
     // signature does — and is applied on the floor. Function returns.

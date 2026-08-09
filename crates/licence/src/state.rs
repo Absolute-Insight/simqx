@@ -12,8 +12,12 @@ const CLOCK_TOLERANCE_HOURS: i64 = 24;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LicenceState {
     Active,
-    ExpiryWarning { days_left: i64 },
-    Grace { days_left: i64 },
+    ExpiryWarning {
+        days_left: i64,
+    },
+    Grace {
+        days_left: i64,
+    },
     /// Permanent. Data access, export, admin and audit remain; new agent
     /// runs and inference pause. Nothing is ever worse than this.
     ReadOnlyFloor,
@@ -47,5 +51,8 @@ pub fn evaluate(payload: &LicencePayload, now: DateTime<Utc>) -> Evaluation {
         LicenceState::ReadOnlyFloor
     };
 
-    Evaluation { state, clock_anomaly }
+    Evaluation {
+        state,
+        clock_anomaly,
+    }
 }
