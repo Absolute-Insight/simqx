@@ -2,7 +2,7 @@
 
 Proprietary Python backend. Python 3.14, Litestar + msgspec on Granian, async
 SQLAlchemy, Alembic, uv.
-93 Python modules; no frontend yet (`web/` is planned, not present).
+62 modules under `simqx/`, 52 test modules; no frontend yet (`web/` is planned, not present).
 
 ```
 simqx/core/       app, container, db, env, errors, logging, migrate, config/, security/
@@ -24,9 +24,11 @@ new area.** The rules most likely to catch you out:
   its database schema, API paths or configuration key names be reproduced.
   Behaviour comes from `docs/requirements/`, which is deliberately free of
   inherited code and names. `PROVENANCE.md` records every subsystem's origin, and
-  **a commit that adds or moves a subsystem updates it in the same commit.**
-  `.provenance/` holds upstream clones for the similarity scan only; it is
-  read-only and a hook blocks the file tools from reading it.
+  **a commit that adds or moves a subsystem updates it in the same commit.** The
+  similarity scan compares against the committed fingerprint indexes in
+  `provenance-index/`, so no upstream checkout is needed to run it. `.provenance/`
+  is now only an input to *rebuilding* an index; it stays read-only, and a hook
+  blocks the file tools from reading it.
 - **§2 No dynamic execution.** No `exec`, `eval`, or `compile` on a string from
   outside this repository, at any privilege level. Extensions run out-of-process.
   (`re.compile` on a literal is fine.)
@@ -53,6 +55,8 @@ new area.** The rules most likely to catch you out:
 uv sync                                   # install (CI does this first)
 .venv/bin/pytest                          # full suite; -q, --strict-markers, --strict-config
 .venv/bin/ruff format . && .venv/bin/ruff check .
+.venv/bin/mypy                            # types; reads pyproject, takes no arguments
+.venv/bin/coverage run -m pytest && .venv/bin/coverage report   # 90% floor, branch mode
 ./scripts/test-free-threading.sh          # the 3.14t run
 PYTHONPATH=. .venv/bin/python scripts/check-heads.py   # gates need the repo root on the path
 .venv/bin/alembic upgrade head            # run from the repo root, not migrations/
@@ -63,9 +67,21 @@ when adding or moving one.
 
 ## Gotchas
 
-- **`postgres`-marked tests skip without a database**, and there are ~190 of them — a
-  green run is not a full run. They use Docker by default; `SIMQX_TEST_DATABASE_URL`
-  points them at an existing PostgreSQL instead (whose tables they drop between tests).
+- **`postgres`-marked tests skip without a database**, and there are 225 of them out of
+  568 — a green run is not a full run. They use Docker by default;
+  `SIMQX_TEST_DATABASE_URL` points them at an existing PostgreSQL instead (whose tables
+  they drop between tests).
+- **Moving or renaming the repository directory breaks both virtualenvs.** Console
+  scripts carry an absolute shebang and `bin/activate` an absolute `VIRTUAL_ENV`, and
+  `uv sync` does not rewrite either for packages it does not reinstall. The symptom is
+  `uv run … pytest` failing with `Failed to spawn: pytest / No such file or directory`
+  while `.venv-ft/bin/pytest` plainly exists — the missing file is the *interpreter* in
+  its shebang. Delete the environment and re-sync; nothing else fixes it.
+- **The 3.14t run needs a system libpq** (`apt install libpq5`). `psycopg-binary` has no
+  cp314t wheel, so `.venv-ft` gets pure-Python psycopg, which loads `libpq` through
+  ctypes. Without it the container tests fail at import — nine failures that look like
+  free-threading breakage and are not. GitHub's runner image ships libpq, which is why
+  CI never showed this.
 - **uv must be ≥ 0.11.7** (`pyproject.toml` `[tool.uv] required-version`). An older
   uv refuses to sync with a version error rather than a dependency error, which
   reads like a lockfile problem and is not one.
@@ -78,9 +94,11 @@ when adding or moving one.
   surfaces immediately.
 - **`licence_gate.py` verifies `NOTICE`; it rewrites only with `--write`.** When it
   reports staleness, regenerate rather than editing `NOTICE` by hand.
-- **`provenance_scan.py` fails when the upstream references are missing**, on
-  purpose — a misconfigured runner must not silently disable the strongest gate.
-  It needs both `.provenance/upstream-v0.11.0` and `.provenance/upstream-v0.6.5`.
+- **`provenance_scan.py` fails when either fingerprint index is missing**, on purpose —
+  a misconfigured runner must not silently disable the strongest gate. It needs both
+  `provenance-index/upstream-v0.11.0.idx` and `provenance-index/upstream-v0.6.5.idx`,
+  which are committed, so an ordinary checkout has them. It no longer reads
+  `.provenance/`; only `scripts/provenance_index.py` does, when rebuilding an index.
 - **The 3.14t job is `continue-on-error`.** Free-threading regressions are visible
   but do not fail the build, so §4 relies on review. The
   `free-threading-reviewer` agent covers it.

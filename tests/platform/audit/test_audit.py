@@ -176,7 +176,7 @@ async def test_a_failure_to_record_does_not_fail_the_operation(engine: AsyncEngi
     """
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
-    class Broken(async_sessionmaker):  # type: ignore[type-arg]
+    class Broken(async_sessionmaker):
         def __call__(self, *args: object, **kwargs: object):
             raise RuntimeError('the audit table is unreachable')
 

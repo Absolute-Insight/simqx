@@ -1,0 +1,18 @@
+# Dependency licence gate (S0 §7.2 pattern, pointed at crates).
+# Only cleanly permissive licences may ship on an appliance.
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+]
+# Our own crates are proprietary and unpublishable (publish = false); the
+# allow list above governs third-party code only.
+private = { ignore = true }
+
+[bans]
+multiple-versions = "warn"

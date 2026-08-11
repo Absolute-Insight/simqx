@@ -277,34 +277,79 @@ def test_zero_import_gate_reports_a_dependency_nothing_imports(tmp_path: Path) -
 # -- provenance ---------------------------------------------------------------
 
 
+def _reference_tree(root: Path) -> Path:
+    """A stand-in upstream checkout, with the inherited name in its path."""
+    package = root / 'backend' / 'open_webui'
+    package.mkdir(parents=True)
+    (package / 'models.py').write_text(
+        'import json\n\n\n'
+        'def get_models(request):\n'
+        '    cached = request.app.state.MODELS\n'
+        '    if cached is not None:\n'
+        '        return cached\n'
+        '    loaded = json.loads(request.app.state.RAW)\n'
+        '    request.app.state.MODELS = loaded\n'
+        '    return loaded\n\n\n'
+        'CACHE = {}\n'
+    )
+    return root
+
+
+def _indexed(root: Path, tag: str = 'upstream-vtest'):
+    from scripts.provenance_index import build_index
+
+    return build_index(root, tag=tag)
+
+
+def test_the_index_reproduces_a_direct_comparison_exactly(tmp_path: Path) -> None:
+    """The whole design rests on this.
+
+    Similarity is computed by `difflib.SequenceMatcher`, which only ever tests elements
+    for equality — so replacing each normalised line with a symbol id preserves the ratio
+    rather than approximating it. If that ever stops holding, the committed index stops
+    being a faithful stand-in for the source and this gate quietly changes threshold.
+    """
+    import difflib
+
+    from scripts.provenance_index import build_index, normalise, symbolise
+
+    upstream = _reference_tree(tmp_path / 'upstream')
+    theirs = (upstream / 'backend' / 'open_webui' / 'models.py').read_text()
+    ours = theirs.replace('get_models', 'read_models').replace('cached', 'held')
+
+    direct = difflib.SequenceMatcher(None, tuple(normalise(ours)), tuple(normalise(theirs))).ratio()
+
+    index = build_index(upstream, tag='upstream-vtest')
+    (indexed,) = index.files
+    via_index = difflib.SequenceMatcher(None, symbolise(normalise(ours), index.table), indexed.symbols).ratio()
+
+    assert via_index == direct
+
+
 def test_provenance_scan_flags_a_near_identical_file(tmp_path: Path) -> None:
     """P0 verification check 6: the gate must fail when an upstream file is
     deliberately introduced."""
     from scripts.provenance_scan import compare_tree
 
-    upstream = tmp_path / 'upstream'
-    (upstream / 'backend' / 'open_webui').mkdir(parents=True)
-    original = 'def get_models(request):\n    return request.app.state.MODELS\n\n\nCACHE = {}\n'
-    (upstream / 'backend' / 'open_webui' / 'models.py').write_text(original)
+    index = _indexed(_reference_tree(tmp_path / 'upstream'))
 
     ours = tmp_path / 'ours'
     ours.mkdir()
-    # Transliterated, not even copied verbatim: renamed variables, same structure.
-    (ours / 'models.py').write_text('def get_models(request):\n    return request.app.state.MODELS\n\n\nCACHE = {}\n')
+    # Transliterated, not copied verbatim: renamed throughout, identical structure.
+    source = (tmp_path / 'upstream' / 'backend' / 'open_webui' / 'models.py').read_text()
+    (ours / 'registry.py').write_text(source.replace('get_models', 'read_models').replace('cached', 'held'))
 
-    findings = compare_tree(ours, [upstream], threshold=0.8)
+    findings = compare_tree(ours, [index], threshold=0.8)
 
     assert len(findings) == 1
     assert findings[0].similarity > 0.8
-    assert findings[0].upstream_path.name == 'models.py'
+    assert findings[0].reference == 'upstream-vtest'
 
 
 def test_provenance_scan_ignores_unrelated_code(tmp_path: Path) -> None:
     from scripts.provenance_scan import compare_tree
 
-    upstream = tmp_path / 'upstream'
-    upstream.mkdir()
-    (upstream / 'models.py').write_text('def get_models(request):\n    return request.app.state.MODELS\n')
+    index = _indexed(_reference_tree(tmp_path / 'upstream'))
 
     ours = tmp_path / 'ours'
     ours.mkdir()
@@ -312,21 +357,78 @@ def test_provenance_scan_ignores_unrelated_code(tmp_path: Path) -> None:
         'class Registry:\n'
         '    """Declared configuration keys."""\n\n'
         '    def __init__(self) -> None:\n'
-        '        self._keys = {}\n'
+        '        self._keys: dict[str, str] = {}\n\n'
+        '    def declare(self, key: str, default: str) -> None:\n'
+        '        if key in self._keys:\n'
+        '            raise ValueError(key)\n'
+        '        self._keys[key] = default\n'
     )
 
-    assert compare_tree(ours, [upstream], threshold=0.8) == []
+    assert compare_tree(ours, [index], threshold=0.8) == []
+
+
+def test_the_index_carries_no_upstream_source_text(tmp_path: Path) -> None:
+    """The point of committing an index rather than a checkout.
+
+    Identifiers, literals and structure must not be recoverable by reading the artefact:
+    it holds hashes and counts, so nothing in it can be rendered back into source.
+    """
+    from scripts.provenance_index import write_index
+
+    index = _indexed(_reference_tree(tmp_path / 'upstream'))
+    destination = tmp_path / 'upstream-vtest.idx'
+    write_index(index, destination)
+
+    raw = destination.read_bytes()
+    for identifier in (b'get_models', b'request', b'app.state', b'json.loads', b'CACHE'):
+        assert identifier not in raw
+
+
+def test_the_index_carries_no_inherited_branding(tmp_path: Path) -> None:
+    """ENGINEERING.md §7. The index is a committed artefact, so upstream paths reach the
+    product surface unless they are redacted with the same pattern the naming gate uses.
+    """
+    from scripts.naming_gate import FORBIDDEN
+    from scripts.provenance_index import write_index
+
+    index = _indexed(_reference_tree(tmp_path / 'upstream'))
+    destination = tmp_path / 'upstream-vtest.idx'
+    write_index(index, destination)
+
+    assert all(not FORBIDDEN.search(entry.path) for entry in index.files)
+    assert not FORBIDDEN.search(destination.read_bytes().decode('latin-1'))
+    # Redacted, not discarded: a finding still says which upstream file it resembles.
+    assert any(entry.path.endswith('models.py') for entry in index.files)
 
 
 def test_provenance_scan_says_so_when_it_has_nothing_to_compare_against(tmp_path: Path) -> None:
     """Silence is not a pass.
 
-    A scan with no upstream checkout must report that it could not check, or a
-    misconfigured runner turns the strongest gate into a no-op that always succeeds.
+    A scan with no index must report that it could not check, or a misconfigured runner
+    turns the strongest gate into a no-op that always succeeds.
     """
-    from scripts.provenance_scan import resolve_references
+    from scripts.provenance_scan import resolve_indexes
 
-    references, problem = resolve_references([tmp_path / 'absent'])
+    indexes, problem = resolve_indexes([tmp_path / 'absent.idx'])
 
-    assert references == []
+    assert indexes == []
     assert problem is not None
+
+
+def test_provenance_scan_fails_when_only_some_indexes_are_present(tmp_path: Path) -> None:
+    """The bug this replaces: a partial reference set used to pass.
+
+    §1 forbids derivation from upstream *in any licence era*, and each era is a separate
+    index. Checking one and reporting `ok` is the failure mode that reads as proof.
+    """
+    from scripts.provenance_index import write_index
+    from scripts.provenance_scan import resolve_indexes
+
+    present = tmp_path / 'upstream-vtest.idx'
+    write_index(_indexed(_reference_tree(tmp_path / 'upstream')), present)
+
+    indexes, problem = resolve_indexes([present, tmp_path / 'upstream-vother.idx'])
+
+    assert indexes == []
+    assert problem is not None
+    assert 'upstream-vother' in problem

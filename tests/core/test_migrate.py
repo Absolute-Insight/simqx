@@ -13,9 +13,11 @@ schema turns a loud, fixable failure into scattered, inexplicable ones.
 """
 
 import asyncio
+from typing import Any
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from simqx.core.migrate import (
@@ -169,8 +171,8 @@ async def test_migrations_and_models_do_not_drift(engine: AsyncEngine, postgres_
 
     await upgrade_to_head(postgres_url)
 
-    def _diff(connection) -> list:
-        return compare_metadata(MigrationContext.configure(connection), Base.metadata)
+    def _diff(connection: Connection) -> list[Any]:
+        return list(compare_metadata(MigrationContext.configure(connection), Base.metadata))
 
     async with engine.connect() as connection:
         differences = await connection.run_sync(_diff)

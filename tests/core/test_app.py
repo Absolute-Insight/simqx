@@ -43,7 +43,8 @@ def test_unknown_route_returns_problem_details() -> None:
 def test_domain_errors_are_handled_app_wide() -> None:
     """The factory installs the handlers; controllers never repeat them."""
 
-    @get('/api/v1/probe/missing', raises=[NotFoundError])
+    # `raises` is typed for HTTPException; the factory's handlers are what map this one.
+    @get('/api/v1/probe/missing', raises=[NotFoundError])  # type: ignore[list-item]
     async def missing() -> None:
         raise NotFoundError('account', 'nobody')
 

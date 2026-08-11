@@ -36,7 +36,9 @@ async def _next_message(subscription: object, *, attempts: int = 20) -> dict[str
     about our code; `Subscriber` itself consumes the blocking `listen()` iterator.
     """
     for _ in range(attempts):
-        message = await subscription.get_message(ignore_subscribe_messages=True, timeout=0.05)  # type: ignore[attr-defined]
+        message: dict[str, object] | None = await subscription.get_message(  # type: ignore[attr-defined]
+            ignore_subscribe_messages=True, timeout=0.05
+        )
         if message is not None:
             return message
         await asyncio.sleep(0)

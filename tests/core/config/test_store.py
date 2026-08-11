@@ -251,7 +251,9 @@ async def test_concurrent_seeding_does_not_crash_a_starting_worker(
     results = await asyncio.gather(*(store.seed() for store in stores), return_exceptions=True)
 
     assert [r for r in results if isinstance(r, BaseException)] == []
-    total = sum(len(r) for r in results)  # type: ignore[arg-type]
+
+    seeded = [r for r in results if not isinstance(r, BaseException)]
+    total = sum(len(r) for r in seeded)
     assert total == len(registry)
 
 

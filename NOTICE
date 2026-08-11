@@ -27,6 +27,7 @@ resolved from package metadata:
 - anyio — MIT
 - argon2-cffi — MIT
 - argon2-cffi-bindings — MIT
+- ast_serialize — MIT
 - attrs — MIT
 - certifi — Mozilla Public License 2.0 (MPL 2.0)
 - cffi — MIT-0
@@ -49,6 +50,7 @@ resolved from package metadata:
 - iniconfig — MIT
 - Jinja2 — BSD License
 - jsbeautifier — MIT
+- librt — MIT
 - litestar — MIT License
 - litestar-htmx — MIT License
 - Mako — MIT License
@@ -58,7 +60,10 @@ resolved from package metadata:
 - msgspec — BSD-3-Clause
 - multidict — Apache License 2.0
 - multipart — MIT License
+- mypy — MIT
+- mypy_extensions — MIT
 - packaging — Apache-2.0 OR BSD-2-Clause
+- pathspec — Mozilla Public License 2.0 (MPL 2.0)
 - pluggy — MIT License
 - polyfactory — MIT License
 - propcache — Apache Software License

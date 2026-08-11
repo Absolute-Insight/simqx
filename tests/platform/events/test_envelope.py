@@ -22,6 +22,7 @@ from simqx.platform.events.envelope import (
     MAX_STRING_LENGTH,
     SCHEMA,
     Actor,
+    Envelope,
     Subject,
     build,
 )
@@ -29,7 +30,7 @@ from simqx.platform.events.envelope import (
 NOW = dt.datetime(2026, 8, 5, 9, 30, tzinfo=dt.UTC)
 
 
-def _build(name: str = 'account.created', **kwargs: object) -> object:
+def _build(name: str = 'account.created', **kwargs: object) -> Envelope:
     defaults: dict[str, object] = {'instance': 'web-1', 'now': lambda: NOW}
     defaults.update(kwargs)
     return build(name, **defaults)  # type: ignore[arg-type]
@@ -156,6 +157,7 @@ def test_an_actor_is_reduced_to_an_allowlist() -> None:
 
     envelope = _build(actor=actor)
 
+    assert envelope.actor is not None
     assert set(envelope.actor.keys()) == {'id', 'label', 'role', 'type'}
 
 

@@ -8,9 +8,10 @@ noise that hides real changes.
 
 import datetime as dt
 import uuid
+from typing import cast
 
 import pytest
-from sqlalchemy import ForeignKey, MetaData, String, select, text
+from sqlalchemy import DateTime, ForeignKey, MetaData, String, Table, select, text
 from sqlalchemy.ext.asyncio import AsyncAttrs, AsyncEngine, AsyncSession
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -69,6 +70,10 @@ def test_timestamp_mixin_declares_timezone_aware_columns() -> None:
     created = Thing.__table__.c.created_at
     updated = Thing.__table__.c.updated_at
 
+    # The isinstance is the assertion: `timezone` only exists on DateTime, so a column
+    # that stopped being one would otherwise fail here as an AttributeError.
+    assert isinstance(created.type, DateTime)
+    assert isinstance(updated.type, DateTime)
     assert created.type.timezone is True
     assert updated.type.timezone is True
     assert created.server_default is not None  # the database stamps it, not Python
@@ -163,7 +168,7 @@ async def test_session_round_trips_uuid_and_timestamps(session: AsyncSession, en
         body: Mapped[str] = mapped_column(String(64), nullable=False)
 
     async with engine.begin() as connection:
-        await connection.run_sync(Note.__table__.create)
+        await connection.run_sync(cast(Table, Note.__table__).create)
 
     note = Note(body='hello')
     session.add(note)
@@ -191,7 +196,7 @@ async def test_session_does_not_expire_objects_on_commit(session: AsyncSession, 
         label: Mapped[str] = mapped_column(String(32), nullable=False)
 
     async with engine.begin() as connection:
-        await connection.run_sync(Item.__table__.create)
+        await connection.run_sync(cast(Table, Item.__table__).create)
 
     item = Item(label='kept')
     session.add(item)

@@ -17,13 +17,14 @@ failure aborts — a provider removing a user must not leave that person's data 
 import datetime as dt
 import secrets
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import InstrumentedAttribute
 
 from simqx.core.config.store import ConfigStore
 from simqx.core.errors import AuthenticationRequiredError, ConflictError, FeatureDisabledError, NotFoundError
@@ -345,12 +346,12 @@ class ScimService:
 
     # -- filters ---------------------------------------------------------------
 
-    def _condition(self, expression: str):
+    def _condition(self, expression: str) -> ColumnElement[bool]:
         node = filters.parse(expression)
         self._check_attributes(node)
         return self._to_sql(node, mapping={'username': Account.email, 'externalid': Account.scim_external_id})
 
-    def _group_condition(self, expression: str):
+    def _group_condition(self, expression: str) -> ColumnElement[bool]:
         node = filters.parse(expression)
         self._check_attributes(node)
         return self._to_sql(node, mapping={'displayname': Group.name})
@@ -363,7 +364,9 @@ class ScimService:
                 f'{", ".join(sorted(FILTERABLE))}.'
             )
 
-    def _to_sql(self, node: filters.Filter, *, mapping: dict[str, Any]):
+    def _to_sql(
+        self, node: filters.Filter, *, mapping: Mapping[str, InstrumentedAttribute[Any]]
+    ) -> ColumnElement[bool]:
         from sqlalchemy import and_, or_
 
         match node:

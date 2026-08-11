@@ -33,7 +33,9 @@ from simqx.core.errors import (
     ],
 )
 def test_error_maps_to_problem_details(error: SimqxError, expected_status: int, expected_type: str) -> None:
-    @get('/boom', raises=[SimqxError])
+    # `raises` is typed for HTTPException; these are documented for the schema, and the
+    # handlers under test are exactly what turn them into responses.
+    @get('/boom', raises=[SimqxError])  # type: ignore[list-item]
     async def boom() -> None:
         raise error
 

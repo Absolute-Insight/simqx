@@ -54,11 +54,11 @@ async def test_verify_against_a_missing_account_still_does_the_work() -> None:
         calls.append((password, stored))
         return original(password, stored)
 
-    passwords._verify_sync = recording  # type: ignore[assignment]
+    passwords._verify_sync = recording
     try:
         result = await passwords.verify_password('anything', None)
     finally:
-        passwords._verify_sync = original  # type: ignore[assignment]
+        passwords._verify_sync = original
 
     assert result is False
     assert len(calls) == 1, 'verification must run even with no stored hash'

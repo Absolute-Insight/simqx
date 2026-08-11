@@ -131,7 +131,7 @@ def test_junk_in_a_group_document_is_ignored_not_fatal(registry: PermissionRegis
         group_documents=[
             {'features': {'api_keys': True, 'removed_feature': True}},
             {'no_such_family': {'anything': True}},
-            {'features': 'not even a mapping'},  # type: ignore[dict-item]
+            {'features': 'not even a mapping'},
         ],
     )
 

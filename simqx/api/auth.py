@@ -126,7 +126,7 @@ async def sign_out(request: Request, services: Services) -> Response[None]:
 
 @get('/session', summary='The current session', guards=[active])
 async def session_info(services: Services, account: CurrentAccount, request: Request) -> SessionInfo:
-    claims = request.scope.get('simqx_claims')  # type: ignore[typeddict-item]
+    claims = request.scope.get('simqx_claims')
     return await _session_info(services, account, getattr(claims, 'expires_at', None))
 
 

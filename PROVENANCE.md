@@ -30,6 +30,11 @@ provenance scan enforces this independently of this ledger.
 | `simqx/platform/events`, `simqx/api/webhooks.py` | Authored fresh | `docs/requirements/p2-platform.md` §7 — catalog, sanitizing envelope, filtered and targeted webhooks. P1's audit catalog moved here rather than being duplicated; it was authored fresh and stays so |
 | `migrations`                     | Authored fresh   | P1 spec data model                             |
 | CI gates (`scripts/`)            | Authored fresh   | P1 spec §CI, P8 spec D7                        |
+| `crates/licence`, `crates/licence-issuer` (offline licence core + issuer CLI, Rust) | Authored fresh | `docs/superpowers/specs/2026-08-09-simqx-s0-foundation-design.md` §7.1 and INV-5; implemented per `docs/superpowers/plans/2026-08-09-s1-plan1-licence-core.md` |
+| `flake.nix`, `nix/` (appliance platform, NixOS A/B image) | Authored fresh | S0 §2.5/§5.6, DR-2 |
+| `crates/envelope` (generic signed-envelope wire format, Rust) | Authored fresh | S0 §7.3/INV-5 — generalised from `crates/licence`'s envelope, magic and payload type made parameters; implemented per `docs/superpowers/plans/2026-08-09-s1-plan2-appliance-image.md` |
+| `crates/update` (`SQXU1` update manifest, atomic verifying stager, `simqx-stage-update`, Rust) | Authored fresh | S0 §7.3/INV-5; implemented per `docs/superpowers/plans/2026-08-09-s1-plan2-appliance-image.md` |
+| `crates/update-signer` (`simqx-sign-update` CLI, Rust) | Authored fresh | S0 §7.3/INV-5; implemented per `docs/superpowers/plans/2026-08-09-s1-plan2-appliance-image.md` |
 
 ## Planned entries
 

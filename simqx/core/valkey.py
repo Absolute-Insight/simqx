@@ -51,11 +51,12 @@ def create_client(env: Env) -> valkey_async.Valkey | None:
         return None
 
     try:
-        return valkey_async.Valkey.from_url(
+        client: valkey_async.Valkey = valkey_async.Valkey.from_url(
             env.valkey_url,
             max_connections=MAX_CONNECTIONS,
             decode_responses=False,
         )
+        return client
     except (ValueError, TypeError) as exc:
         raise ValidationFailedError(f'{ENV_PREFIX}VALKEY_URL is not a usable Valkey URL: {exc}') from exc
 
