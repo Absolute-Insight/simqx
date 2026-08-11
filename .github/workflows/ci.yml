@@ -15,7 +15,7 @@ env:
 jobs:
   lint:
     name: Format, lint and types
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v7
@@ -34,7 +34,7 @@ jobs:
 
   test:
     name: Tests (3.14)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v7
@@ -53,7 +53,10 @@ jobs:
       - run: uv run coverage report
       - if: always()
         run: uv run coverage xml
+      # Artifact storage sits behind the same billing gate as hosted minutes, so
+      # an upload failure must not mask a green test run on self-hosted runners.
       - if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: test-results
@@ -63,7 +66,7 @@ jobs:
 
   free-threading:
     name: Tests (3.14t)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     # Not blocking yet, per P0 §4.2: free-threading readiness is a coding discipline
     # that also produces better code under the GIL, and enabling it is optional
     # forever. The result is visible so regressions are noticed.
@@ -79,7 +82,7 @@ jobs:
 
   gates:
     name: Programme gates
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     # The gate scripts import each other and `simqx`; running them as files puts
     # `scripts/` on sys.path[0] rather than the repo root, so state it once here
     # instead of prefixing six commands.
@@ -116,7 +119,7 @@ jobs:
 
   migrations:
     name: Migrations from empty
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     services:
       postgres:
         image: pgvector/pgvector:pg17
@@ -157,13 +160,16 @@ jobs:
 
   rust:
     name: Rust workspace
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      # Self-hosted runners keep their workspace between runs, so target/ is
+      # already warm and the cache round-trip would only add upload time.
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
@@ -174,18 +180,25 @@ jobs:
 
   appliance:
     name: Appliance image
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     steps:
       - uses: actions/checkout@v5
       # NixOS VM tests need KVM; GitHub's Linux runners expose /dev/kvm but not
-      # world-usable — this udev rule is the documented enablement.
+      # world-usable — this udev rule is the documented enablement. Self-hosted
+      # runners have no passwordless sudo and already run as a kvm-group user,
+      # so all three hosted-provisioning steps are hosted-only. The self-hosted
+      # box provides Determinate Nix on PATH and a persistent local store, which
+      # is also why the cache action would be pure overhead there.
       - name: Enable KVM
+        if: runner.environment == 'github-hosted'
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - uses: DeterminateSystems/nix-installer-action@v20
+        if: runner.environment == 'github-hosted'
       - uses: nix-community/cache-nix-action@v6
+        if: runner.environment == 'github-hosted'
         with:
           primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock', 'nix/**', 'Cargo.lock') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-
