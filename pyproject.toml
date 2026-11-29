@@ -4,7 +4,7 @@ version = '0.1.0'
 description = 'SIMQX — enterprise AI platform'
 requires-python = '>=3.14'
 license = { file = 'LICENSE' }
-authors = [{ name = 'Omniem' }]
+authors = [{ name = 'Absolute Insight' }]
 classifiers = ['Private :: Do Not Upload']
 
 dependencies = [
