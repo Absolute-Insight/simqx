@@ -1,5 +1,10 @@
 # S1 Plan 1 — Rust Workspace Bootstrap + Offline Licence Core
 
+> **Status note (2026-12-01): landed** in PR #3 (`crates/licence`,
+> `crates/licence-issuer`; plan 2 later extracted its envelope into `crates/envelope`). The checkboxes below were never ticked;
+> the merged code and its tests are the record. SIMQX is superseded by Meridian and
+> archived; see the STATUS section of the [README](../../../README.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Establish the SIMQX Rust workspace and deliver the offline licence subsystem — signed licence files, TPM binding, the expiry ladder with a permanent read-only floor, renewal rules, and the issuer CLI — as pure, fully-tested logic.

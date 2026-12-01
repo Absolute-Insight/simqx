@@ -1,5 +1,11 @@
 # S1 Plan 2 — Appliance Image: NixOS Flake, Immutable A/B, Release Closure Implementation Plan
 
+> **Status note (2026-12-01): landed** in PR #3 (`nix/`, `crates/envelope`,
+> `crates/update`, `crates/update-signer`, `scripts/repro_check.sh`, `scripts/release_closure.sh`). The
+> checkboxes below were never ticked; the merged code and its VM tests are the record.
+> SIMQX is superseded by Meridian and archived; see the STATUS section of the
+> [README](../../../README.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development
 > (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps
 > use checkbox (`- [ ]`) syntax for tracking.

@@ -1,5 +1,12 @@
 # SIMQX P2 — Platform Services: Implementation Plan (execution granularity)
 
+> **Stopped here (2026-12-01).** Work stopped after Task 2.3: Tasks 2.1 to 2.3 are
+> done, Tasks 2.4 to 2.16 were never started. This plan never left "draft for
+> approval". It was superseded first by the
+> [S0 foundation design](../superpowers/specs/2026-08-09-simqx-s0-foundation-design.md),
+> and SIMQX as a whole is now superseded by Meridian; the repository is archived. See
+> the STATUS section of the [README](../../README.md).
+
 > **For agentic workers:** implement this plan task-by-task, in order. Every task
 > follows the same cycle — _write the failing test → run it and see it fail →
 > implement minimally → run to green → `ruff format` → `/gates` → commit_ —
