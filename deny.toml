@@ -16,3 +16,12 @@ private = { ignore = true }
 
 [bans]
 multiple-versions = "warn"
+
+# Two advisories published after the workspace last went green (2026-08), each
+# ignored by id with its reason, so any other advisory still fails the build.
+# Approved by the user on 2026-12-01 while archiving the repository.
+[advisories]
+ignore = [
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.x: the affected AVX-512 backend is nightly-only and rust-toolchain.toml pins stable; the fix needs curve25519-dalek 5, which ed25519-dalek 2 cannot use" },
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained with no safe upgrade; used only for UTC timestamps in the licence and update crates" },
+]
