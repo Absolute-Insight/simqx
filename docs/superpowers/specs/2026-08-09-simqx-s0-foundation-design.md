@@ -1,5 +1,11 @@
 # SIMQX S0 — Foundation Design (re-founded)
 
+> **Status note (2026-12-01).** SIMQX is superseded by Meridian and this repository is
+> archived; see the STATUS section of the [README](../../../README.md). Of the S1 plans
+> derived from this design, plans 1 (licence core) and 2 (appliance image) landed in
+> PR #3; plan 3 (TPM/FDE) was written but never started, and plans 4 to 7 were never
+> written. The design was not built further than that.
+
 **Status:** design for review
 **Date:** 2026-08-09
 **Supersedes:** `docs/specs/2026-07-30-simqx-foundation-design.md` (P0) and the eight

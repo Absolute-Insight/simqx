@@ -1,5 +1,66 @@
 # SIMQX
 
+## STATUS: superseded by Meridian, archived
+
+**SIMQX is superseded by Meridian (a private successor project) and this
+repository is archived.** No further work happens here. Read it as a record and a
+parts bin, not as a product in progress.
+
+**State it was left in** (tag `v0.2.0`; `main` green on CI):
+
+- **P1, core runtime and identity: complete** (`v0.1.0`). Evidence in
+  [`docs/verification/p1.md`](docs/verification/p1.md).
+- **P2, platform services: stopped after Task 2.3.** Tasks 2.1 to 2.3 (shared-state
+  client, one outbound HTTP client, endpoint-locality classifier, task tier, event
+  catalog and publisher, sinks, and webhooks with filters, targeting, delivery and an admin
+  API) landed; Tasks 2.4 to 2.16 were never started. The P-series
+  specs were then superseded by the S0 re-founding design.
+- **S0 and S1:** the [S0 foundation design](docs/superpowers/specs/2026-08-09-simqx-s0-foundation-design.md)
+  re-founded the product as a sealed appliance. S1 plans 1 (offline licence core, in
+  Rust) and 2 (NixOS A/B appliance image) landed in PR #3. S1 plan 3 (TPM measured boot
+  and full-disk encryption) is written but was never started.
+- **CI** runs on GitHub-hosted runners. The 3.14t suite and the appliance (Nix) job are
+  manual (`workflow_dispatch`) to spare shared hosted minutes. `deny.toml` ignores two
+  RustSec advisories by id (RUSTSEC-2026-0620 for curve25519-dalek, RUSTSEC-2026-0543
+  for chrono), each with its reason.
+
+**Worth carrying over to Meridian:**
+
+1. **The offline signed licence core**: `crates/licence`, `crates/licence-issuer` and
+   `crates/envelope`. Meridian's design calls for licence files but has no
+   implementation; this one verifies Ed25519 signatures fully offline over the exact
+   stored bytes and has a tested expiry ladder that ends in a read-only floor, never a
+   brick. When carrying it over, replace `chrono` (unmaintained) and move to
+   an ed25519-dalek release built on curve25519-dalek 5, which clears both ignored
+   advisories.
+2. **The signed A/B update with rollback**: `crates/update`, `crates/update-signer` and
+   the NixOS VM tests `nix/tests/ab-update.nix` and `nix/tests/ab-rollback.nix`, plus
+   the reproducibility gate, which proves itself with
+   `scripts/repro_check.sh --self-test` (it must trip on a planted non-deterministic
+   canary).
+3. **The unbuilt S1 plan 3** ([TPM/FDE](docs/superpowers/plans/2026-08-10-s1-plan3-tpm-fde.md)),
+   as a ready design for an air-gapped edition.
+4. **A coverage floor set just under the measured figure** (`fail_under = 90` against a
+   measured 91%, branch mode), so any drop fails the build instead of producing a number
+   nobody reads.
+5. **The dependency-licence-tier gate with `NOTICE` regeneration**
+   (`scripts/licence_gate.py`, `--write` to regenerate) and the **zero-import gate**
+   (`scripts/zero_import_gate.py`: a declared dependency nothing imports fails the build).
+6. **The 3.14t free-threading suite approach**: a separate `.venv-ft` built by
+   `scripts/test-free-threading.sh`, SQLAlchemy built without C extensions, and
+   `tests/core/test_free_threading.py` asserting the GIL is genuinely still off.
+7. **The P2 Task 2.1 URL-parsing trick corpus** in
+   `tests/core/security/test_netloc.py` (IPv4-mapped, 6to4 and Teredo embeddings,
+   whitespace and tab injection, percent-encoded dots, NUL truncation, backslash
+   authorities, credentials disguising the host), to run against Meridian's
+   `common/urlsafety.py`.
+8. **The planted-violation pattern for gates that fail closed**: the no-exec, naming,
+   licence, zero-import and provenance gates each have tests in
+   `tests/gates/test_gates.py` that plant a violation and assert the gate fails, and
+   `scripts/repro_check.sh --self-test` must trip on a planted canary. A gate with
+   nothing to compare against fails rather than passes. (`check-heads.py` never got a
+   planted two-heads test; add one when porting.)
+
 An independent, proprietary enterprise AI platform. Private repository.
 
 SIMQX is not a fork. It shares no code with Open WebUI and no history with SIM,
@@ -7,7 +68,7 @@ which continues to run unchanged and is not a migration source. Read
 [`ENGINEERING.md`](ENGINEERING.md) before your first commit — its rules are
 enforced in CI, not by convention.
 
-## Status
+## Status before archiving
 
 **P1 — Core runtime & identity is complete** (`v0.1.0`): the walking skeleton serves
 authenticated requests under Granian with multiple workers, with password and single-sign-on
@@ -15,12 +76,15 @@ authentication, SCIM provisioning, permission resolution, the platform access-gr
 a queryable audit trail. Evidence for every exit check is in
 [`docs/verification/p1.md`](docs/verification/p1.md).
 
-**P2 — Platform services is in progress**, against
-[its per-task plan](docs/plans/2026-08-04-simqx-p2-platform-services-plan.md). Landed so far: the
+**P2, platform services, stopped after Task 2.3** of
+[its per-task plan](docs/plans/2026-08-04-simqx-p2-platform-services-plan.md). Landed: the
 shared-state client with cross-worker configuration invalidation, one outbound HTTP client, the
-endpoint-locality classifier the force-local policies will stand on, and the task tier (broker,
-declaration registry, io-worker entrypoint). See [`docs/plans/`](docs/plans/) for the programme
-plan and [`docs/specs/`](docs/specs/) for the design of each sub-project.
+endpoint-locality classifier, the task tier (broker, declaration registry, io-worker entrypoint),
+the event catalog with its sanitizing envelope and publisher, and sinks and webhooks (filters,
+targeting, delivery, admin API). Tasks 2.4 to 2.16 were not
+started. See [`docs/plans/`](docs/plans/) for the programme plan and [`docs/specs/`](docs/specs/)
+for the design of each sub-project, both superseded by S0 and then by Meridian (see STATUS
+above).
 
 ## Architecture in one paragraph
 
@@ -100,9 +164,10 @@ uv run python scripts/provenance_scan.py    # no resemblance to upstream code
 uv run python scripts/licence_gate.py --write   # regenerate NOTICE
 ```
 
-The provenance scan needs upstream checkouts under `.provenance/` (or
-`SIMQX_UPSTREAM_PATHS`); it **fails** without them rather than passing, because a
-scan with nothing to compare against is not a clean result.
+The provenance scan compares against the committed fingerprint indexes in
+[`provenance-index/`](provenance-index/), so it needs no upstream checkout. It
+**fails** when either index is missing rather than passing, because a scan with
+nothing to compare against is not a clean result.
 
 ## Layout
 

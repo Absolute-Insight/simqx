@@ -1,5 +1,10 @@
 # S1 Plan 3 — TPM Measured Boot + Full-Disk Encryption Implementation Plan
 
+> **Status note (2026-12-01): not started.** This plan was written and merged (PR #3)
+> but no task was implemented. SIMQX is superseded by Meridian and archived; the plan is
+> kept as a ready design for an air-gapped edition. See the STATUS section of the
+> [README](../../../README.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development
 > (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps
 > use checkbox (`- [ ]`) syntax for tracking.

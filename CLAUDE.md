@@ -68,7 +68,7 @@ when adding or moving one.
 ## Gotchas
 
 - **`postgres`-marked tests skip without a database**, and there are 225 of them out of
-  568 — a green run is not a full run. They use Docker by default;
+  572 — a green run is not a full run. They use Docker by default;
   `SIMQX_TEST_DATABASE_URL` points them at an existing PostgreSQL instead (whose tables
   they drop between tests).
 - **Moving or renaming the repository directory breaks both virtualenvs.** Console
