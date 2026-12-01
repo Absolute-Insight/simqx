@@ -233,7 +233,7 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
           df -h /
       # NixOS VM tests need KVM; GitHub's Linux runners expose /dev/kvm but not
-      # world-usable, and this udev rule is the documented enablement. The three
+      # world-usable, and this udev rule is the documented enablement. The hosted
       # provisioning steps stay guarded on runner.environment so the job still
       # works if a self-hosted runner (Nix on PATH, kvm-group user, no sudo) is
       # ever pointed at it again.
@@ -243,6 +243,33 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      # The repart image builder runs `unshare --map-root-user` inside the Nix
+      # sandbox. Ubuntu 24.04 hosted runners set
+      # kernel.apparmor_restrict_unprivileged_userns=1, which lets an unconfined
+      # process create a user namespace but strips its capabilities, so writing
+      # uid_map fails with EPERM. Lift it on this throwaway VM only, and only where
+      # the key exists (kernels without Ubuntu's AppArmor patch have no such
+      # restriction). A self-hosted runner has no passwordless sudo, so there the
+      # job checks instead and fails early with the fix, rather than deep inside
+      # the image build.
+      - name: Allow unprivileged user namespaces
+        if: runner.environment == 'github-hosted'
+        run: |
+          key=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+          if [ -e "$key" ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          # Smoke test: any other restriction fails here, not after a cold build.
+          unshare --user --map-root-user true
+      - name: Unprivileged user namespaces are allowed
+        if: runner.environment != 'github-hosted'
+        run: |
+          key=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+          if [ -e "$key" ] && [ "$(cat "$key")" != 0 ]; then
+            echo "::error::$key is $(cat "$key"), so the repart image build will fail writing uid_map. Set kernel.apparmor_restrict_unprivileged_userns=0 on this runner."
+            exit 1
+          fi
+          unshare --user --map-root-user true
       - uses: DeterminateSystems/nix-installer-action@v20
         if: runner.environment == 'github-hosted'
       - uses: nix-community/cache-nix-action@v6

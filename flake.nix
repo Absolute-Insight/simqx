@@ -73,6 +73,8 @@
         flake-invariants =
           let
             cfg = self.nixosConfigurations.simqx-one.config;
+            afterRepart = "x-systemd.after=systemd-repart.service";
+            dataFsck = "systemd-fsck@dev-disk-by\\x2dpartlabel-simqx\\x2ddata.service";
           in
           assert !cfg.nix.enable;
           assert !cfg.system.switch.enable;
@@ -84,6 +86,15 @@
           assert !cfg.networking.useDHCP;
           assert !cfg.systemd.timers."systemd-sysupdate".enable;
           assert !cfg.services.timesyncd.enable;
+          # First-boot race: the initrd mounts and the /var fsck on the repart-managed
+          # disk must wait for systemd-repart (see nix/modules/image.nix). The fsck
+          # unit name is spelled out, not derived, so a wrong escape fails here.
+          assert builtins.elem afterRepart cfg.fileSystems."/nix/store".options;
+          assert builtins.elem afterRepart cfg.fileSystems."/var".options;
+          assert builtins.elem dataFsck cfg.boot.initrd.systemd.services.systemd-repart.before;
+          # The orderings above only bind in the initrd, which needs both mounts there.
+          assert cfg.fileSystems."/nix/store".neededForBoot;
+          assert cfg.fileSystems."/var".neededForBoot;
           pkgs.runCommand "flake-invariants" { } "touch $out";
 
         egress-deny = import ./nix/tests/egress.nix {
