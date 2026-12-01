@@ -80,6 +80,13 @@ in
     Format = "ext4";
   };
 
+  # Both initrd mounts on the repart-managed disk wait for systemd-repart. Nothing
+  # else orders them: repart runs on the whole disk (taking it exclusively and
+  # re-reading its partition table) while the store mount opens a partition on
+  # it, and the mount can lose that race with "Can't open blockdev", sending
+  # first boot to emergency mode. Ordering only, not Requires=: on every later
+  # boot repart has nothing to do and succeeds at once. /boot is not needed for
+  # boot, so it mounts in stage 2, long after the initrd repart has finished.
   fileSystems = {
     "/" = {
       fsType = "tmpfs";
@@ -91,12 +98,16 @@ in
     "/nix/store" = {
       device = "/dev/disk/by-partlabel/store_${version}";
       fsType = "squashfs";
-      options = [ "ro" ];
+      options = [
+        "ro"
+        "x-systemd.after=systemd-repart.service"
+      ];
       neededForBoot = true;
     };
     "/var" = {
       device = "/dev/disk/by-partlabel/simqx-data";
       fsType = "ext4";
+      options = [ "x-systemd.after=systemd-repart.service" ];
       neededForBoot = true;
     };
     "/boot" = {

@@ -73,6 +73,7 @@
         flake-invariants =
           let
             cfg = self.nixosConfigurations.simqx-one.config;
+            afterRepart = "x-systemd.after=systemd-repart.service";
           in
           assert !cfg.nix.enable;
           assert !cfg.system.switch.enable;
@@ -84,6 +85,10 @@
           assert !cfg.networking.useDHCP;
           assert !cfg.systemd.timers."systemd-sysupdate".enable;
           assert !cfg.services.timesyncd.enable;
+          # First-boot race: the initrd mounts on the repart-managed disk must wait
+          # for systemd-repart (see nix/modules/image.nix).
+          assert builtins.elem afterRepart cfg.fileSystems."/nix/store".options;
+          assert builtins.elem afterRepart cfg.fileSystems."/var".options;
           pkgs.runCommand "flake-invariants" { } "touch $out";
 
         egress-deny = import ./nix/tests/egress.nix {

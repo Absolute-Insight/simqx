@@ -247,11 +247,26 @@ jobs:
       # sandbox. Ubuntu 24.04 hosted runners set
       # kernel.apparmor_restrict_unprivileged_userns=1, which lets an unconfined
       # process create a user namespace but strips its capabilities, so writing
-      # uid_map fails with EPERM. Lift it on this throwaway VM only; a self-hosted
-      # box is expected to allow unprivileged user namespaces already.
+      # uid_map fails with EPERM. Lift it on this throwaway VM only, and only where
+      # the key exists (kernels without Ubuntu's AppArmor patch have no such
+      # restriction). A self-hosted runner has no passwordless sudo, so there the
+      # job checks instead and fails early with the fix, rather than deep inside
+      # the image build.
       - name: Allow unprivileged user namespaces
         if: runner.environment == 'github-hosted'
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+        run: |
+          key=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+          if [ -e "$key" ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+      - name: Unprivileged user namespaces are allowed
+        if: runner.environment != 'github-hosted'
+        run: |
+          key=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+          if [ -e "$key" ] && [ "$(cat "$key")" != 0 ]; then
+            echo "::error::$key is 1, so the repart image build will fail writing uid_map. Set kernel.apparmor_restrict_unprivileged_userns=0 on this runner."
+            exit 1
+          fi
       - uses: DeterminateSystems/nix-installer-action@v20
         if: runner.environment == 'github-hosted'
       - uses: nix-community/cache-nix-action@v6

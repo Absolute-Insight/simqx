@@ -37,7 +37,10 @@ parts bin, not as a product in progress.
    the NixOS VM tests `nix/tests/ab-update.nix` and `nix/tests/ab-rollback.nix`, plus
    the reproducibility gate, which proves itself with
    `scripts/repro_check.sh --self-test` (it must trip on a planted non-deterministic
-   canary).
+   canary). Carry the first-boot fix with it: the initrd `/nix/store` and `/var`
+   mounts are ordered after `systemd-repart.service` (`nix/modules/image.nix`), since
+   without that the store mount can race repart on the same disk and send first boot
+   to emergency mode.
 3. **The unbuilt S1 plan 3** ([TPM/FDE](docs/superpowers/plans/2026-08-10-s1-plan3-tpm-fde.md)),
    as a ready design for an air-gapped edition.
 4. **A coverage floor set just under the measured figure** (`fail_under = 90` against a
