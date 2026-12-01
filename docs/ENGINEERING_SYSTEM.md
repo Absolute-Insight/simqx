@@ -111,12 +111,13 @@ exempt) and make the gate implement the same list.
 
 ## 2. Gate catalogue
 
-Every gate follows the same contract:
+Every gate should follow the same contract (section 2.9 lists where the reference
+implementation fell short of it):
 
 - A standalone script under `scripts/`, runnable locally exactly as CI runs it.
-- Exit 0 with a one-line `ok: ...` on success; non-zero with findings on stderr.
-- **Fails closed**: missing inputs, unparsable files and empty comparison sets are
-  failures, never silent passes.
+- Exit 0 with a short success summary; non-zero with findings on stderr.
+- **Fails closed**: missing inputs, missing roots, unparsable or undecodable files and
+  empty comparison sets are failures, never silent passes.
 - **Scans an allowlist of roots**, not "everything minus a denylist". A denylist walk
   breaks the day someone adds a directory nobody listed (a second virtualenv, a tool
   cache), and the gate starts reading third-party code.
@@ -158,10 +159,10 @@ and assert none.
 
 Parse `pyproject.toml` dependencies; parse every `import` in the allowlisted
 first-party roots; map distribution names to import names where they differ
-(`pyjwt` to `jwt`, `argon2-cffi` to `argon2`). Anything declared and never imported
+(`PyYAML` to `yaml`, `beautifulsoup4` to `bs4`). Anything declared and never imported
 fails, unless it is listed in a short `JUSTIFIED_WITHOUT_IMPORT` map whose values are
-the reasons ("the ASGI server imports us, not the reverse"; "the ORM loads the driver
-from the URL"). Self-test: a temp project declaring a dependency nothing imports.
+the reasons (a server that imports the application rather than the reverse; a database
+driver loaded by name from a connection URL). Self-test: a temp project declaring a dependency nothing imports.
 
 The bug worth knowing about: walking the whole repository with a skip-list once made
 this gate pass vacuously. A second virtualenv contained each dependency's own source,
@@ -170,9 +171,10 @@ reads as proof.
 
 ### 2.4 Licence tiers and generated NOTICE
 
-Read each installed distribution's licence from its metadata (the SPDX expression,
-then the classifiers, then the licence *file* it ships, since some packages state it
-nowhere else). Classify with ordered regular expressions. **Order matters**: test
+Read each installed distribution's licence from its metadata (the SPDX
+`License-Expression`, then the classifiers, then the first line of the plain `License`
+field, then the licence *file* it ships, since some packages state it nowhere else).
+Tier A also covers Unlicense, CC0 and public-domain dedications. Classify with ordered regular expressions. **Order matters**: test
 Affero and AGPL first, then LGPL, then bare GPL, or "Lesser General Public License"
 matches "General Public License" and an LGPL dependency reads as prohibited. A dual
 "AGPL or commercial" licence must read as tier C unless you hold the commercial one.
@@ -202,12 +204,15 @@ needs **no upstream checkout**:
 
 1. **Normalise to structure.** Parse each file to an AST, blank every string constant
    (which removes docstrings and string contents), dump it with one node per line, and
-   keep non-blank lines. Renaming variables and rewriting comments do not survive
-   this; transliteration of structure is what remains, and that is what is compared.
+   keep non-blank lines. Comments and string contents vanish entirely. Identifiers stay
+   in the dump, so renaming changes only the lines that carry a name, while the
+   structural lines (calls, control flow, operators) still match: a renamed copy scores
+   below 100% but well above unrelated code. Stripping identifiers too would make the
+   scan rename-proof at the cost of more false positives.
 2. **Fingerprint.** Hash each normalised line (BLAKE2b, 64 bits) and intern the
    hashes: each distinct line gets a symbol id once, and each file becomes a sequence
-   of ids. Normalised AST lines repeat heavily, so an index of a quarter-million source
-   lines is about half a megabyte.
+   of ids. Normalised AST lines repeat heavily, so the index stays small: on the order of
+   a few bytes per source line.
 3. **Commit the index**, one per upstream licence era. It holds hashes, counts and
    redacted paths, never source, so committing it does not put upstream code into your
    history. The gate then has nothing to fetch and no fetch step to misconfigure.
@@ -256,18 +261,32 @@ For image or appliance builds (Nix here, but the shape is general):
 
 - `repro_check.sh <targets>` rebuilds each target and fails if the output differs.
 - `repro_check.sh --self-test` builds a **planted non-deterministic canary** and
-  requires the check to trip on it. Match the specific "not deterministic" error text,
-  not just a non-zero exit, so a disk or sandbox failure cannot pass as a tripped gate.
+  requires the check to trip on it. Match the build tool's specific error text (for
+  `nix build --rebuild`, "may not be deterministic"), not just a non-zero exit, so a disk or sandbox failure cannot pass as a tripped gate.
   An unrelated failure is reported as inconclusive.
 - `release_closure.sh <dir>` archives the full build closure as a local binary cache
   plus a manifest of every store path and hash, then proves completeness by querying
   the archive alone for each target.
 
+### 2.9 Known gaps in the reference implementation
+
+Stated so they are not copied as if they were guarantees:
+
+- Several Python gates skip a missing root, and skip files that fail to decode or
+  read, and still print `ok`. Make each one count such files as findings, and fail
+  when a root it was explicitly given does not exist.
+- The migration-head gate had no planted test for two heads or zero heads; only the
+  one-head case on the real tree was exercised.
+- Only the provenance scan had missing-input tests. Section 3's third test belongs in
+  every gate's suite.
+- The PreToolUse guard (section 4.1) matched a bare pattern only on its first path
+  segment and did not inspect Grep's `glob` argument.
+
 ## 3. The planted-violation pattern
 
 > A gate that has never failed is a gate nobody has checked.
 
-For every gate, the test module holds at least:
+For every gate, the test module should hold at least:
 
 1. **Passes on this repository**: the real tree is clean.
 2. **Fails on a planted violation**: write a minimal offender into `tmp_path` and
@@ -308,8 +327,9 @@ cannot:
 - **Deny writes** to that directory and to generated files such as `uv.lock` (edit the
   manifest and re-resolve instead).
 
-Resolve each path (relative to the project root, through symlinks), and textually match
-bare glob patterns such as `.reference/**`. Emit a JSON permission decision:
+Resolve each path (relative to the project root, through symlinks). For glob patterns,
+match the directory name in **any** path segment (so `**/.reference/**` is caught too),
+and inspect every path-like argument, including Grep's `glob`. Emit a JSON permission decision:
 
 ```json
 {"hookSpecificOutput": {"hookEventName": "PreToolUse",
@@ -322,7 +342,7 @@ fingerprint index (holding no readable source) beats a checkout.
 ### 4.2 PostToolUse verify-on-edit
 
 Runs after `Edit`/`Write` on a Python file: apply `ruff format`, run `ruff check` and
-the AST gates (`no_exec_gate.py`, `naming_gate.py`) when the file is under a gated
+the fast gates (`no_exec_gate.py`, an AST walk; `naming_gate.py`, a line regex) when the file is under a gated
 root. **Report, do not fix**: `ruff check --fix` can change behaviour, and a gate
 violation needs a decision. Exit 2 with findings on stderr so they reach the agent; cap
 the report length. It **calls the gate scripts** rather than reimplementing them, so
@@ -406,8 +426,9 @@ Set `disable-model-invocation: true` on skills that should run only when a human
 - **One job per concern**: format, lint and types; tests under coverage; the gates;
   migrations from an empty database; each other language's toolchain and licence gate;
   image builds.
-- **The full lint ruleset**, not a subset. Include security (`S`), async (`ASYNC`),
-  naive datetimes (`DTZ`) and bugbear (`B`). A type checker runs too: annotations that
+- **A broad lint ruleset**, run in full in CI. Include security (`S`), async
+  (`ASYNC`), naive datetimes (`DTZ`) and bugbear (`B`); selecting `ALL` with explicit
+  ignores is stricter still. A type checker runs too: annotations that
   nothing checks are another unenforced rule.
 - **Migrations test what production does**: two concurrent upgraders against a service
   database, which must both succeed under an advisory lock.
@@ -423,7 +444,7 @@ Set `disable-model-invocation: true` on skills that should run only when a human
 ### Coverage floor practice
 
 Run tests **under coverage in CI** in branch mode, and set the floor **just under the
-measured figure** (for example 90 against a measured 91):
+measured figure** (a point or so below it):
 
 ```toml
 [tool.coverage.report]
@@ -455,15 +476,5 @@ passed with one of two reference indexes, and a free-threading run that re-enabl
 GIL on import. Each gate needs a test that it fails when its input is missing or
 degenerate, not only when it finds a violation.
 
-**Check the maths of your shortcuts.** The similarity scan's length pre-filter used the
-wrong bound and silently skipped pairs up to 86% similar. Any optimisation that skips
-work in a gate needs its own test.
-
 **Carve-outs belong in the gate.** An exemption that lives only in prose becomes an
 argument; one enumerated in the gate's code is a fact.
-
-**Runner infrastructure is part of the system.** CI bound to self-hosted runners that
-later disappeared left pull requests queued indefinitely with no verdict. Keep the
-workflow runnable on hosted runners, and keep host-specific steps behind a
-`runner.environment` condition.
-
