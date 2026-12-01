@@ -14,6 +14,8 @@ name: CI
 #   the 3.14t job is continue-on-error and so cannot fail a change anyway. Run
 #   them from the Actions tab when a change touches nix/, the Rust release
 #   targets or free-threading behaviour, choosing the lane with the input below.
+#   A dispatch with lane=all also runs the cheap lanes, for a full verdict on one
+#   commit; a single expensive lane runs alone.
 on:
   push:
     branches: [main]
@@ -21,13 +23,15 @@ on:
   workflow_dispatch:
     inputs:
       lane:
-        description: Expensive lane to run (the cheap lanes always run)
+        description: Lane to run (all = every job, including the cheap ones)
         type: choice
         default: all
         options: [all, free-threading, appliance]
 
+# The event is part of the group so a manual run and a push run on the same ref do
+# not cancel each other (a merge must not kill a long appliance dispatch).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -37,6 +41,7 @@ jobs:
   lint:
     name: Format, lint and types
     runs-on: ubuntu-latest
+    if: github.event_name != 'workflow_dispatch' || inputs.lane == 'all'
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v7
@@ -56,6 +61,7 @@ jobs:
   test:
     name: Tests (3.14)
     runs-on: ubuntu-latest
+    if: github.event_name != 'workflow_dispatch' || inputs.lane == 'all'
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v7
@@ -90,9 +96,10 @@ jobs:
     runs-on: ubuntu-latest
     # Manual only, to spare hosted minutes: see the runner policy at the top.
     if: github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'free-threading')
-    # Not blocking yet, per P0 §4.2: free-threading readiness is a coding discipline
+    # Not blocking, per P0 §4.2: free-threading readiness is a coding discipline
     # that also produces better code under the GIL, and enabling it is optional
-    # forever. The result is visible so regressions are noticed.
+    # forever. Being manual, it reports only when dispatched, so §4 rests on review
+    # (the free-threading-reviewer agent) between dispatches.
     continue-on-error: true
     steps:
       - uses: actions/checkout@v5
@@ -106,6 +113,7 @@ jobs:
   gates:
     name: Programme gates
     runs-on: ubuntu-latest
+    if: github.event_name != 'workflow_dispatch' || inputs.lane == 'all'
     # The gate scripts import each other and `simqx`; running them as files puts
     # `scripts/` on sys.path[0] rather than the repo root, so state it once here
     # instead of prefixing six commands.
@@ -143,6 +151,7 @@ jobs:
   migrations:
     name: Migrations from empty
     runs-on: ubuntu-latest
+    if: github.event_name != 'workflow_dispatch' || inputs.lane == 'all'
     services:
       postgres:
         image: pgvector/pgvector:pg17
@@ -184,12 +193,19 @@ jobs:
   rust:
     name: Rust workspace
     runs-on: ubuntu-latest
+    if: github.event_name != 'workflow_dispatch' || inputs.lane == 'all'
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      # A self-hosted runner keeps target/ warm, so the cache is hosted-only. Only
+      # main saves, so per-PR entries do not evict the rarer Nix store cache from
+      # the 10 GB repository cache budget.
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
@@ -203,8 +219,19 @@ jobs:
     runs-on: ubuntu-latest
     # Manual only, to spare hosted minutes: see the runner policy at the top.
     if: github.event_name == 'workflow_dispatch' && (inputs.lane == 'all' || inputs.lane == 'appliance')
+    # A cold-store hosted run is far slower than the warm self-hosted one this job
+    # was sized on; the cap stops a hung VM test from draining the allowance.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
+      # The hosted image has about 14 GB free. A cold Nix store, the --rebuild
+      # copies of three release targets and the closure archive need more, so
+      # drop preinstalled toolchains this job never uses.
+      - name: Free disk space
+        if: runner.environment == 'github-hosted'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
       # NixOS VM tests need KVM; GitHub's Linux runners expose /dev/kvm but not
       # world-usable, and this udev rule is the documented enablement. The three
       # provisioning steps stay guarded on runner.environment so the job still
@@ -231,8 +258,8 @@ jobs:
       - name: Reproducibility gate must trip on the planted canary
         run: ./scripts/repro_check.sh --self-test
       # .#applianceImage's --rebuild measured ~30s locally with a warm store (Task 9
-      # ledger) — comfortably under the ~15-minute budget, so it's included here
-      # rather than excluded for runner minutes.
+      # ledger). On a cold hosted store the whole job is much slower, which is one
+      # reason it is dispatch-only; see the runner policy at the top.
       - name: Reproducibility of the release targets
         run: ./scripts/repro_check.sh .#toplevel .#applianceImage .#updateBundle
       - name: Release closure archive completes

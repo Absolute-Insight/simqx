@@ -99,8 +99,9 @@ when adding or moving one.
   `provenance-index/upstream-v0.11.0.idx` and `provenance-index/upstream-v0.6.5.idx`,
   which are committed, so an ordinary checkout has them. It no longer reads
   `.provenance/`; only `scripts/provenance_index.py` does, when rebuilding an index.
-- **The 3.14t job is `continue-on-error`.** Free-threading regressions are visible
-  but do not fail the build, so §4 relies on review. The
+- **The 3.14t job is `continue-on-error` and manual** (`workflow_dispatch`, like the
+  appliance job, to spare hosted minutes). Free-threading regressions never fail the
+  build and show only when the lane is dispatched, so §4 relies on review. The
   `free-threading-reviewer` agent covers it.
 - **The 3.14t environment builds SQLAlchemy without C extensions** and is not just
   `.venv` on another interpreter. Its cp314t wheel ships extensions that have not
