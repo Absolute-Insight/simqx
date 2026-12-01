@@ -12,7 +12,8 @@ parts bin, not as a product in progress.
   [`docs/verification/p1.md`](docs/verification/p1.md).
 - **P2, platform services: stopped after Task 2.3.** Tasks 2.1 to 2.3 (shared-state
   client, one outbound HTTP client, endpoint-locality classifier, task tier, event
-  catalog and publisher) landed; Tasks 2.4 to 2.16 were never started. The P-series
+  catalog and publisher, sinks, and webhooks with filters, targeting, delivery and an admin
+  API) landed; Tasks 2.4 to 2.16 were never started. The P-series
   specs were then superseded by the S0 re-founding design.
 - **S0 and S1:** the [S0 foundation design](docs/superpowers/specs/2026-08-09-simqx-s0-foundation-design.md)
   re-founded the product as a sealed appliance. S1 plans 1 (offline licence core, in
@@ -53,10 +54,12 @@ parts bin, not as a product in progress.
    whitespace and tab injection, percent-encoded dots, NUL truncation, backslash
    authorities, credentials disguising the host), to run against Meridian's
    `common/urlsafety.py`.
-8. **The planted-violation pattern for gates that fail closed**: every gate in
-   `scripts/` has a test in `tests/gates/test_gates.py` that plants a violation and
-   asserts the gate fails, and a gate with nothing to compare against fails rather than
-   passes.
+8. **The planted-violation pattern for gates that fail closed**: the no-exec, naming,
+   licence, zero-import and provenance gates each have tests in
+   `tests/gates/test_gates.py` that plant a violation and assert the gate fails, and
+   `scripts/repro_check.sh --self-test` must trip on a planted canary. A gate with
+   nothing to compare against fails rather than passes. (`check-heads.py` never got a
+   planted two-heads test; add one when porting.)
 
 An independent, proprietary enterprise AI platform. Private repository.
 
@@ -77,7 +80,8 @@ a queryable audit trail. Evidence for every exit check is in
 [its per-task plan](docs/plans/2026-08-04-simqx-p2-platform-services-plan.md). Landed: the
 shared-state client with cross-worker configuration invalidation, one outbound HTTP client, the
 endpoint-locality classifier, the task tier (broker, declaration registry, io-worker entrypoint)
-and the event catalog with its sanitizing envelope and publisher. Tasks 2.4 to 2.16 were not
+the event catalog with its sanitizing envelope and publisher, and sinks and webhooks (filters,
+targeting, delivery, admin API). Tasks 2.4 to 2.16 were not
 started. See [`docs/plans/`](docs/plans/) for the programme plan and [`docs/specs/`](docs/specs/)
 for the design of each sub-project, both superseded by S0 and then by Meridian (see STATUS
 above).
