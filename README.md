@@ -19,7 +19,9 @@ parts bin, not as a product in progress.
   Rust) and 2 (NixOS A/B appliance image) landed in PR #3. S1 plan 3 (TPM measured boot
   and full-disk encryption) is written but was never started.
 - **CI** runs on GitHub-hosted runners. The 3.14t suite and the appliance (Nix) job are
-  manual (`workflow_dispatch`) to spare shared hosted minutes.
+  manual (`workflow_dispatch`) to spare shared hosted minutes. `deny.toml` ignores two
+  RustSec advisories by id (RUSTSEC-2026-0620 for curve25519-dalek, RUSTSEC-2026-0543
+  for chrono), each with its reason.
 
 **Worth carrying over to Meridian:**
 
@@ -27,7 +29,9 @@ parts bin, not as a product in progress.
    `crates/envelope`. Meridian's design calls for licence files but has no
    implementation; this one verifies Ed25519 signatures fully offline over the exact
    stored bytes and has a tested expiry ladder that ends in a read-only floor, never a
-   brick.
+   brick. When carrying it over, replace `chrono` (unmaintained) and move to
+   an ed25519-dalek release built on curve25519-dalek 5, which clears both ignored
+   advisories.
 2. **The signed A/B update with rollback**: `crates/update`, `crates/update-signer` and
    the NixOS VM tests `nix/tests/ab-update.nix` and `nix/tests/ab-rollback.nix`, plus
    the reproducibility gate, which proves itself with
