@@ -259,14 +259,17 @@ jobs:
           if [ -e "$key" ]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
+          # Smoke test: any other restriction fails here, not after a cold build.
+          unshare --user --map-root-user true
       - name: Unprivileged user namespaces are allowed
         if: runner.environment != 'github-hosted'
         run: |
           key=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
           if [ -e "$key" ] && [ "$(cat "$key")" != 0 ]; then
-            echo "::error::$key is 1, so the repart image build will fail writing uid_map. Set kernel.apparmor_restrict_unprivileged_userns=0 on this runner."
+            echo "::error::$key is $(cat "$key"), so the repart image build will fail writing uid_map. Set kernel.apparmor_restrict_unprivileged_userns=0 on this runner."
             exit 1
           fi
+          unshare --user --map-root-user true
       - uses: DeterminateSystems/nix-installer-action@v20
         if: runner.environment == 'github-hosted'
       - uses: nix-community/cache-nix-action@v6

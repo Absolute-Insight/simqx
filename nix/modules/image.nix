@@ -5,10 +5,13 @@
   lib,
   pkgs,
   modulesPath,
+  utils,
   ...
 }:
 let
   version = config.system.image.version;
+  # The unit systemd-fstab-generator creates to check /var before mounting it.
+  dataFsck = "systemd-fsck@${utils.escapeSystemdPath "/dev/disk/by-partlabel/simqx-data"}.service";
 in
 {
   # nixpkgs only wires this module in for its own manual (`documentation.nixos.
@@ -80,13 +83,16 @@ in
     Format = "ext4";
   };
 
-  # Both initrd mounts on the repart-managed disk wait for systemd-repart. Nothing
-  # else orders them: repart runs on the whole disk (taking it exclusively and
-  # re-reading its partition table) while the store mount opens a partition on
-  # it, and the mount can lose that race with "Can't open blockdev", sending
-  # first boot to emergency mode. Ordering only, not Requires=: on every later
-  # boot repart has nothing to do and succeeds at once. /boot is not needed for
-  # boot, so it mounts in stage 2, long after the initrd repart has finished.
+  # Every initrd consumer of the repart-managed disk waits for systemd-repart:
+  # both mounts and the /var fsck (e2fsck opens the partition exclusively too).
+  # Nothing else orders them. Repart works on the whole disk, holding it and
+  # re-reading its partition table, and a mount or fsck that opens a partition
+  # meanwhile fails with "Can't open blockdev", sending boot to emergency mode.
+  # That happens on first boot, and on any boot where repart grows simqx-data
+  # into a larger disk. Ordering only, not Requires=: a boot where repart has
+  # nothing to do is unaffected. /boot is not needed for boot, so it mounts and
+  # is checked in stage 2, long after the initrd repart has finished.
+  boot.initrd.systemd.services.systemd-repart.before = [ dataFsck ];
   fileSystems = {
     "/" = {
       fsType = "tmpfs";
