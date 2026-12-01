@@ -79,7 +79,7 @@ a queryable audit trail. Evidence for every exit check is in
 **P2, platform services, stopped after Task 2.3** of
 [its per-task plan](docs/plans/2026-08-04-simqx-p2-platform-services-plan.md). Landed: the
 shared-state client with cross-worker configuration invalidation, one outbound HTTP client, the
-endpoint-locality classifier, the task tier (broker, declaration registry, io-worker entrypoint)
+endpoint-locality classifier, the task tier (broker, declaration registry, io-worker entrypoint),
 the event catalog with its sanitizing envelope and publisher, and sinks and webhooks (filters,
 targeting, delivery, admin API). Tasks 2.4 to 2.16 were not
 started. See [`docs/plans/`](docs/plans/) for the programme plan and [`docs/specs/`](docs/specs/)
