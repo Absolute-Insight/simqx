@@ -37,6 +37,10 @@ concurrency:
 env:
   UV_VERSION: '0.11.29'
 
+# Least privilege for the workflow token: no job writes to the repository.
+permissions:
+  contents: read
+
 jobs:
   lint:
     name: Format, lint and types
